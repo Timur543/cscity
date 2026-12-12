@@ -2,13 +2,13 @@ import { writeAuditEvent } from "./admin-logs/audit-store.js";
 
 export const RYK_TEST_SKIN = "ryk_test";
 const skins = new Map([
-  [RYK_TEST_SKIN, { slot: 3, name: "Рык" }],
-  ["winchester_test", { slot: 5, name: "ВыньЧестер" }],
-  ["mm16_test", { slot: 3, name: "ММ-16" }],
-  ["mini_katyusha_test", { slot: 6, name: "Мини Катюша" }],
-  ["kladenets_test", { slot: 3, name: "Кладенец" }],
-  ["beria_test", { slot: 4, name: "Берия" }],
-  ["serp_test", { slot: 7, name: "Серп" }]
+  [RYK_TEST_SKIN, { slot: 3, name: "Златый" }],
+  ["winchester_test", { slot: 5, name: "ОгнеДроб" }],
+  ["mm16_test", { slot: 3, name: "Лазурит" }],
+  ["mini_katyusha_test", { slot: 6, name: "Морозная вспышка" }],
+  ["kladenets_test", { slot: 3, name: "Нержавейка" }],
+  ["beria_test", { slot: 4, name: "Буря" }],
+  ["serp_test", { slot: 7, name: "Металлист" }]
 ]);
 
 export async function readWeaponSkins(pool, playerId) {
@@ -20,6 +20,18 @@ export async function readWeaponSkins(pool, playerId) {
     .map(row => ({ id: row.skin_id, equipped: row.equipped === true }));
   const ryk = items.find(item => item.id === RYK_TEST_SKIN);
   return { items, rykTestOwned: Boolean(ryk), rykTestEquipped: ryk?.equipped === true };
+}
+
+export async function readBattleWeaponSkins(pool, playerIds) {
+  const selections = new Map(playerIds.map(id => [id, []]));
+  const { rows } = await pool.query(
+    "SELECT player_id, skin_id FROM player_weapon_skins WHERE equipped AND player_id = ANY($1::int[]) ORDER BY skin_id",
+    [playerIds]
+  );
+  for (const row of rows) {
+    if (skins.has(row.skin_id)) selections.get(row.player_id).push(row.skin_id);
+  }
+  return Object.fromEntries(selections);
 }
 
 export async function setWeaponSkin(pool, playerId, skinId, equipped) {

@@ -3,7 +3,7 @@ import http from "node:http";
 import { createWebsiteRegistration } from "./website-registration.js";
 import { isRevokedGameKey, revokedGameKeyPrefix, securityPolicyError } from "./website-security.js";
 import { createWebsiteAccount } from "./website-account.js";
-import { readWeaponSkins, setWeaponSkin } from "./weapon-skins.js";
+import { readBattleWeaponSkins, readWeaponSkins, setWeaponSkin } from "./weapon-skins.js";
 import { claimGameVisit, auditClientAddress, auditNetworkInfo } from "./admin-logs/game-access.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -38,7 +38,7 @@ import {
 } from "./case-loot.js";
 
 const PORT = Number(process.env.PORT || 3000);
-const API_BUILD_ID = "railway-api-2026-12-11-weapon-skins";
+const API_BUILD_ID = "railway-api-2026-12-12-weapon-skin-names";
 const DAILY_LOGIN_REWARDS = Object.freeze([10, 15, 25, 35, 50]);
 const WORKSHOP_ENABLED = false;
 const ENHANCERS_ENABLED = false;
@@ -435,7 +435,7 @@ function requestRatePolicy(pathname) {
   // Both endpoints are called by the single battle VPS for all online players.
   // Keep the service token as the real authorization boundary and avoid throttling
   // legitimate aggregate battle/social traffic.
-  if (pathname === "/battle/event" || pathname === "/battle/security" || pathname === "/battle/social" || pathname === "/battle/clan-events" || pathname === "/battle/admin/action" || pathname === "/battle/admin/active-bans" || pathname === "/battle/expedition" || pathname === "/battle/developer-effects") {
+  if (pathname === "/battle/event" || pathname === "/battle/security" || pathname === "/battle/social" || pathname === "/battle/clan-events" || pathname === "/battle/admin/action" || pathname === "/battle/admin/active-bans" || pathname === "/battle/expedition" || pathname === "/battle/developer-effects" || pathname === "/battle/weapon-skins") {
     return { windowMs: 60000, limit: BATTLE_RATE_LIMIT_REQUESTS };
   }
   if (pathname === "/launcher-session" || pathname === "/launcher-device/challenge" || pathname === "/session" || pathname === "/vk-login") {
@@ -1006,6 +1006,7 @@ const confirmedWeaponStarsBySname = new Map(Object.entries({
   mg_ak47b06: { stRa: 3, stDa: 4 },
   mg_ak47b07: { stRa: 3, stDa: 3 },
   mg_ak47b08: { stRa: 3, stDa: 5 },
+  mg_karatel: { stRa: 2, stDa: 2 },
   mg_m4: { stRa: 2, stDa: 2 },
   mg_m4_o: { stRa: 3, stDa: 3 },
   mg_m4d_o: { stRa: 3, stDa: 3 },
@@ -1799,7 +1800,7 @@ const shopWeapons = canonicalShopWeapons.filter((item) => !hiddenShopWeaponIds.h
 
 // Use current catalog IDs, including ГОСТ variants that share starter weapon models.
 const seasonalShopWeaponIds = [
-  [1, 17, 11, 24, 18, 12, 19, 29, 46, 13, 1003, 14, 1010, 15, 66, 16, 23],
+  [17, 11, 24, 18, 12, 19, 29, 46, 13, 1003, 14, 1010, 15, 66, 16, 23],
   [40, 1005, 28, 30, 1008, 25, 45, 43, 1012],
   [42, 41, 1004, 1009, 31, 20, 38, 44, 50],
   [68, 58, 60, 61, 1002, 59, 57, 74],
@@ -1811,9 +1812,6 @@ const shopWeaponLayout = new Map(seasonalShopWeaponIds.flatMap((ids, index) =>
   ids.map((id) => [id, `Season ${index + 1}`])
 ));
 const shopWeaponsById = new Map(shopWeapons.map((item) => [Number(item.w_id), item]));
-// Show the free starter bat in the seasonal list without putting it on sale.
-const starterBat = defaultWeapons.find((item) => item.w_id === 1);
-shopWeaponsById.set(starterBat.w_id, { ...starterBat, shopStarter: true });
 const shopWeaponDisplayOrder = [
   ...[...shopWeaponLayout].flatMap(([id, section]) => {
     const item = shopWeaponsById.get(id);
@@ -2649,7 +2647,7 @@ const shopSeasonCatalog = [];
 for (const [items, field] of [[shopWeaponDisplayOrder, "weaponCount"], [shopWearDisplayOrder, "wearCount"]]) {
   for (const item of items) {
     const season = shopSeasonNumber(item.shopSection);
-    if (!season || item.shopStarter) continue;
+    if (!season) continue;
     let entry = shopSeasonCatalog.find(row => row.season === season);
     if (!entry) {
       entry = { season, weaponCount: 0, wearCount: 0 };
@@ -4273,19 +4271,27 @@ async function loadPostgresAccount(id) {
     [Number(row.id)]
   );
   const modeStats = await pgPool.query(
-    `SELECT mode, SUM(CASE WHEN won THEN 1 ELSE 0 END)::int AS wins, 0::int AS losses, SUM(play_time)::int AS play_time
-     FROM player_match_stats
-     WHERE player_id = $1
-       AND id > COALESCE((SELECT mode_after_match_id FROM player_stat_reset_baselines WHERE player_id = $1), 0)
+    `SELECT mode, COUNT(*) FILTER (WHERE won)::int AS wins, SUM(play_time)::int AS play_time
+     FROM (
+       SELECT mode, won, play_time FROM player_match_stats
+       WHERE player_id = $1
+         AND id > COALESCE((SELECT mode_after_match_id FROM player_stat_reset_baselines WHERE player_id = $1), 0)
+       UNION ALL
+       SELECT entry::int, false, 0 FROM player_dossier_visits WHERE player_id = $1 AND scope = 'mode'
+     ) AS activity
      GROUP BY mode
      ORDER BY play_time DESC, mode`,
     [Number(row.id)]
   );
   const mapStats = await pgPool.query(
-    `SELECT map_name, SUM(CASE WHEN won THEN 1 ELSE 0 END)::int AS wins, 0::int AS losses, SUM(play_time)::int AS play_time
-     FROM player_match_stats
-     WHERE player_id = $1
-       AND id > COALESCE((SELECT map_after_match_id FROM player_stat_reset_baselines WHERE player_id = $1), 0)
+    `SELECT map_name, COUNT(*) FILTER (WHERE won)::int AS wins, SUM(play_time)::int AS play_time
+     FROM (
+       SELECT lower(map_name) AS map_name, won, play_time FROM player_match_stats
+       WHERE player_id = $1
+         AND id > COALESCE((SELECT map_after_match_id FROM player_stat_reset_baselines WHERE player_id = $1), 0)
+       UNION ALL
+       SELECT entry, false, 0 FROM player_dossier_visits WHERE player_id = $1 AND scope = 'map'
+     ) AS activity
      GROUP BY map_name
      ORDER BY play_time DESC, map_name`,
     [Number(row.id)]
@@ -4310,14 +4316,16 @@ async function loadPostgresAccount(id) {
     modeStats.rows.map((statRow) => ({
       m: Number(statRow.mode || 0),
       w: Number(statRow.wins || 0),
-      l: Number(statRow.losses || 0),
-      pt: Number(statRow.play_time || 0)
+      l: 0,
+      pt: Number(statRow.play_time || 0),
+      visited: true
     })),
     mapStats.rows.map((statRow) => ({
       n: String(statRow.map_name || ""),
       w: Number(statRow.wins || 0),
-      l: Number(statRow.losses || 0),
-      pt: Number(statRow.play_time || 0)
+      l: 0,
+      pt: Number(statRow.play_time || 0),
+      visited: true
     }))
   );
   account.staffRole = staffRole;
@@ -9334,19 +9342,24 @@ function weaponStatItems(account) {
     .filter(({ k, hs, ns }) => k > 0 || hs > 0 || ns > 0);
 }
 
+function hasDossierActivity(item) {
+  return item.visited === true || statNumber(item.w ?? item.wins, 0) > 0 ||
+    statNumber(item.l ?? item.losses, 0) > 0 || statNumber(item.pt ?? item.play_time, 0) > 0;
+}
+
 function gameModeStatItems(account) {
   const statByMode = new Map();
   for (const item of account.modeStats || []) {
     const mode = normalizeStatsMode(item.m || item.mode || 0);
-    if (!mode) continue;
+    if (!mode || !hasDossierActivity(item)) continue;
     const current = statByMode.get(mode) || { w: 0, l: 0, pt: 0 };
     current.w += statNumber(item.w ?? item.wins, 0);
     current.l += statNumber(item.l ?? item.losses, 0);
     current.pt += statNumber(item.pt ?? item.play_time, 0);
     statByMode.set(mode, current);
   }
-  return DOSSIER_GAME_MODE_STATS.map((mode) => {
-    const stats = statByMode.get(mode) || {};
+  return DOSSIER_GAME_MODE_STATS.filter((mode) => statByMode.has(mode)).map((mode) => {
+    const stats = statByMode.get(mode);
     return {
       m: mode,
       w: statNumber(stats.w ?? stats.wins, 0),
@@ -9357,9 +9370,10 @@ function gameModeStatItems(account) {
 }
 
 function mapStatItems(account) {
-  const statByMap = new Map((account.mapStats || []).map((item) => [String(item.n || item.map_name || ""), item]));
-  return maps.map((map) => {
-    const stats = statByMap.get(map.n) || {};
+  const statByMap = new Map((account.mapStats || []).filter(hasDossierActivity)
+    .map((item) => [String(item.n || item.map_name || "").toLowerCase(), item]));
+  return maps.filter((map) => statByMap.has(map.n.toLowerCase())).map((map) => {
+    const stats = statByMap.get(map.n.toLowerCase());
     return {
       n: map.n,
       w: statNumber(stats.w ?? stats.wins, 0),
@@ -9441,6 +9455,8 @@ async function resetStatisticPostgres(account, type) {
            ON CONFLICT (player_id) DO UPDATE SET ${column} = EXCLUDED.${column}`,
           [Number(account.id)]
         );
+        await client.query("DELETE FROM player_dossier_visits WHERE player_id = $1 AND scope = $2",
+          [Number(account.id), scope]);
       }
 
       const nextMoney = money - STATISTIC_RESET_COST;
@@ -15235,6 +15251,13 @@ async function recordBattleEvent(event) {
     }
 
     const remoteIp = String(event.playerData?.remote || details.remote || "").slice(0, 128);
+    if (type === "join" && Number.isInteger(mode) && mode >= 1 && mode <= 255) {
+      await client.query(
+        `INSERT INTO player_dossier_visits (player_id, scope, entry)
+         VALUES ($1, 'map', $2), ($1, 'mode', $3) ON CONFLICT DO NOTHING`,
+        [playerId, mapName.toLowerCase(), String(mode)]
+      );
+    }
     if (type === "join" || type === "leave") {
       await touchPlayerActivity(client, {
         playerId,
@@ -16227,6 +16250,23 @@ async function handleHttpRequest(req, res) {
     res.setHeader("Cache-Control", "no-store");
     sendJson(res, { ok: true, version: 1, modGamesEnabled: process.env.MODGAMES_ENABLED === "1" });
     return;
+  }
+
+  if (url.pathname === "/battle/weapon-skins") {
+    if (req.method !== "POST") return sendJson(res, { ok: false }, 405);
+    if (!hasValidBattleServiceToken(req)) return sendJson(res, { ok: false }, 403);
+    try {
+      const { playerIds } = await readJsonBody(req, 8192) || {};
+      if (!Array.isArray(playerIds) || playerIds.length === 0 || playerIds.length > 500 ||
+          playerIds.some(id => !Number.isInteger(id) || id <= 0 || id > 2147483647)) {
+        return sendJson(res, { ok: false, error: "invalid_player_ids" }, 400);
+      }
+      const selections = await readBattleWeaponSkins(pgPool, [...new Set(playerIds)]);
+      return sendJson(res, { ok: true, selections });
+    } catch (error) {
+      console.error("[weapon-skins] battle lookup failed", error.message);
+      return sendJson(res, { ok: false }, serviceErrorStatus(error));
+    }
   }
 
   if (url.pathname === "/battle/developer-effects") {
