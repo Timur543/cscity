@@ -24,8 +24,9 @@ import { readQuestState, storeQuestFacts } from "./pve-daily-quest-progress.js";
 import { readPveMapTimers } from "./pve-map-timers.js";
 import {
   executeBattleStaffAction,
+  claimSpectatedReport,
   legacyPermissionPayload,
-  loadActiveStaffRole,
+  loadActiveStaffAccess,
   loadBattleDeveloperEffects,
   staffAjaxPayload,
   staffProfilePayload,
@@ -38,7 +39,7 @@ import {
 } from "./case-loot.js";
 
 const PORT = Number(process.env.PORT || 3000);
-const API_BUILD_ID = "railway-api-2026-12-12-weapon-skin-names";
+const API_BUILD_ID = "railway-api-2026-12-13-mute-chat-notice";
 const DAILY_LOGIN_REWARDS = Object.freeze([10, 15, 25, 35, 50]);
 const WORKSHOP_ENABLED = false;
 const ENHANCERS_ENABLED = false;
@@ -4296,7 +4297,7 @@ async function loadPostgresAccount(id) {
      ORDER BY play_time DESC, map_name`,
     [Number(row.id)]
   );
-  const staffRole = await loadActiveStaffRole(pgPool, Number(row.id));
+  const staffAccess = await loadActiveStaffAccess(pgPool, Number(row.id));
   const nicknameEffect = await pgPool.query("SELECT rainbow FROM player_nickname_effects WHERE player_id = $1", [Number(row.id)]);
 
   const account = accountFromPostgresRow(
@@ -4328,7 +4329,8 @@ async function loadPostgresAccount(id) {
       visited: true
     }))
   );
-  account.staffRole = staffRole;
+  account.staffRole = staffAccess.role;
+  account.staffFlightGranted = staffAccess.flightGranted;
   account.rainbowName = nicknameEffect.rows[0]?.rainbow === true;
   account.clan = clanSummaryForPlayer(account.id);
   return normalizeAccount(account);
@@ -8794,7 +8796,7 @@ async function grantDailyLoginBonus(account) {
 
 function profilePayload(account, full = false) {
   const publicName = account.namePending ? "" : account.name;
-  const staff = staffProfilePayload(account.staffRole, publicName, account.rainbowName === true);
+  const staff = staffProfilePayload(account.staffRole, publicName, account.rainbowName === true, account.staffFlightGranted);
   const payload = {
     result: true,
     info: {
@@ -15095,6 +15097,7 @@ async function recordBattleEvent(event) {
   if (await activePlayerBan(playerId)) {
     return { ok: false, status: 403, error: "account_banned" };
   }
+  if (event.type === "report_spectated") return claimSpectatedReport(pgPool, event);
   const actorId = Number(event.actorId || 1);
   const team = Number(event.team ?? -1);
   const health = Number(event.health ?? 100);
@@ -15200,10 +15203,10 @@ async function recordBattleEvent(event) {
       await client.query(
         `INSERT INTO player_reports (
            room_id, reporter_player_id, target_player_id, reporter_actor_id, target_actor_id,
-           room_name, map_name, mode, reason, details
+           room_name, map_name, mode, reason, details, room_instance_id
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [roomId, playerId, targetPlayerId, actorId, targetActorId, roomName, mapName, mode, reportReason, reportDetails]
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [roomId, playerId, targetPlayerId, actorId, targetActorId, roomName, mapName, mode, reportReason, reportDetails, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(event.roomInstanceId || "")) ? event.roomInstanceId : null]
       );
     }
 
@@ -16134,6 +16137,10 @@ async function handleHttpRequest(req, res) {
       sendJson(res, { result: false, error: "method_not_allowed" }, 405, { Allow: "POST" });
       return;
     }
+    if (ajaxRoute.page === "staff" && ajaxRoute.act === "report_notice_ack" && req.method !== "POST") {
+      sendJson(res, { result: false, error: "method_not_allowed" }, 405, { Allow: "POST" });
+      return;
+    }
     await recordGameLoginOnce(account, req, url);
     const auditContext = {
       ipAddress: auditRequestNetwork(req).ip,
@@ -16218,18 +16225,20 @@ async function handleHttpRequest(req, res) {
         [ids]
       ) : { rows: [] };
       const muteRows = body.includeMutes === true && pgPool && ids.length ? (await pgPool.query(
-        `SELECT DISTINCT ON (player_id) player_id, id, reason, expires_at
-         FROM admin_punishments
-         WHERE player_id = ANY($1::bigint[]) AND punishment_type = 'mute'
-           AND issued_by_player_id IS NOT NULL AND revoked_at IS NULL AND expires_at > now()
-         ORDER BY player_id, id DESC`,
+        `SELECT DISTINCT ON (punishment.player_id)
+           punishment.player_id, punishment.id, punishment.reason, punishment.expires_at, issuer.name AS issued_by_name
+         FROM admin_punishments AS punishment
+         LEFT JOIN players AS issuer ON issuer.id = punishment.issued_by_player_id
+         WHERE punishment.player_id = ANY($1::bigint[]) AND punishment.punishment_type = 'mute'
+           AND punishment.issued_by_player_id IS NOT NULL AND punishment.revoked_at IS NULL AND punishment.expires_at > now()
+         ORDER BY punishment.player_id, punishment.id DESC`,
         [ids]
       )).rows : [];
       sendJson(res, {
         ok: true,
         bannedPlayerIds: result.rows.map(row => Number(row.player_id)),
         ...(body.includeMutes === true ? { mutes: muteRows.map(row => ({
-          playerId: Number(row.player_id), id: String(row.id), reason: row.reason, expiresAt: row.expires_at,
+          playerId: Number(row.player_id), id: String(row.id), reason: row.reason, expiresAt: row.expires_at, issuedByName: row.issued_by_name,
         })) } : {}),
       });
     } catch (error) {

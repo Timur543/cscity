@@ -52,7 +52,7 @@ function positivePlayerId(value) {
   return Number.isInteger(id) && id > 0 ? id : 0;
 }
 
-export function staffProfilePayload(roleValue, displayName = "", rainbowName = false) {
+export function staffProfilePayload(roleValue, displayName = "", rainbowName = false, flightGranted = false) {
   const role = normalizeStaffRole(roleValue);
   const rank = staffRoleRank(role);
   const meta = STAFF_ROLE_META[role];
@@ -71,7 +71,7 @@ export function staffProfilePayload(roleValue, displayName = "", rainbowName = f
     battleName,
     panelEnabled: meta.panelEnabled,
     canKick: rank >= STAFF_ROLE_RANK.helper,
-    canFly: rank >= STAFF_ROLE_RANK.helper,
+    canFly: role === "developer" || (role === "admin" && flightGranted === true),
     canCreatePrivateRooms: rank >= STAFF_ROLE_RANK.moderator,
     canBan: rank >= STAFF_ROLE_RANK.admin,
     canSpectate: rank >= STAFF_ROLE_RANK.moderator,
@@ -89,10 +89,14 @@ export function legacyPermissionPayload(roleValue) {
 }
 
 export async function loadActiveStaffRole(db, playerId, executor = db) {
+  return (await loadActiveStaffAccess(db, playerId, executor)).role;
+}
+
+export async function loadActiveStaffAccess(db, playerId, executor = db) {
   const id = positivePlayerId(playerId);
-  if (!executor?.query || !id) return "none";
+  if (!executor?.query || !id) return { role: "none", flightGranted: false };
   const result = await executor.query(
-    `SELECT role
+    `SELECT role, can_fly
      FROM player_staff_roles
      WHERE player_id = $1
        AND active = true
@@ -100,7 +104,9 @@ export async function loadActiveStaffRole(db, playerId, executor = db) {
      LIMIT 1`,
     [id]
   );
-  return normalizeStaffRole(result.rows[0]?.role);
+  const row = result.rows[0];
+  const role = normalizeStaffRole(row?.role);
+  return { role, flightGranted: role === "admin" && row?.can_fly === true };
 }
 
 function staffFailure(error, status = 403) {
@@ -194,6 +200,7 @@ function staffReportRow(row) {
     reporterName: String(row.reporter_name || ""),
     targetPlayerId: Number(row.target_player_id),
     targetName: String(row.target_name || ""),
+    targetPresence: String(row.target_presence || ""),
     roomName: String(row.room_name || ""),
     mapName: String(row.map_name || ""),
     mode: Number(row.mode || 0),
@@ -201,6 +208,7 @@ function staffReportRow(row) {
     details: String(row.details || ""),
     status: String(row.status || "open"),
     staffNote: String(row.staff_note || ""),
+    spectatedByName: String(row.spectated_by_name || ""),
     handledByPlayerId: Number(row.handled_by_player_id || 0),
     handledByName: String(row.handled_by_name || ""),
     createdAt: row.created_at?.toISOString?.() || row.created_at,
@@ -208,14 +216,103 @@ function staffReportRow(row) {
   };
 }
 
+export async function claimSpectatedReport(db, event) {
+  const reportId = Number(event.reportId);
+  const playerId = positivePlayerId(event.playerId);
+  const roomInstanceId = String(event.roomInstanceId || "");
+  if (!Number.isSafeInteger(reportId) || reportId <= 0 || !playerId ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(roomInstanceId)) {
+    return staffFailure("invalid_report_spectator", 400);
+  }
+  const result = await db.query(
+    `UPDATE player_reports AS report
+       SET spectated_by_player_id = $2, spectated_at = now()
+      FROM battle_rooms AS room, player_staff_roles AS staff
+     WHERE report.id = $1 AND report.status = 'open' AND report.spectated_at IS NULL
+       AND report.room_id = room.id AND report.room_name = $3 AND report.map_name = $4
+       AND report.target_player_id = $8
+       AND room.server_host = $5 AND room.server_port = $6
+       AND (report.room_instance_id IS NULL OR report.room_instance_id = $7::uuid)
+       AND staff.player_id = $2 AND staff.active AND staff.role IN ('moderator', 'admin', 'owner', 'developer')
+       AND (staff.expires_at IS NULL OR staff.expires_at > now())
+     RETURNING report.id`,
+    [reportId, playerId, String(event.roomName || ""), String(event.mapName || ""),
+      String(event.serverHost || ""), Number(event.serverPort || 5055), roomInstanceId, positivePlayerId(event.targetPlayerId)]
+  );
+  return { ok: true, claimed: result.rows.length > 0 };
+}
+
 export async function staffAjaxPayload(db, account, act, searchParams) {
   if (!db?.query) return staffFailure("postgres_required", 503);
   const normalizedAct = String(act || "").trim().toLowerCase();
-  const role = await loadActiveStaffRole(db, account?.id);
-  const profile = staffProfilePayload(role, account?.name);
+  if (normalizedAct === "report_notice_next" || normalizedAct === "report_notice_ack") {
+    const playerId = positivePlayerId(account?.id);
+    if (!playerId) return staffFailure("invalid_player_id", 400);
+    if (normalizedAct === "report_notice_ack") {
+      const reportId = Number(searchParams.get("report_id"));
+      if (!Number.isSafeInteger(reportId) || reportId <= 0) return staffFailure("invalid_report_id", 400);
+      await db.query(
+        `UPDATE player_report_result_notices SET seen_at = now()
+         WHERE player_id = $1 AND report_id = $2 AND seen_at IS NULL`,
+        [playerId, reportId]
+      );
+      return { result: true, ok: true };
+    }
+    const pending = await db.query(
+      `SELECT report_id, report_status FROM player_report_result_notices
+       WHERE player_id = $1 AND seen_at IS NULL ORDER BY created_at, report_id LIMIT 1`,
+      [playerId]
+    );
+    const notice = pending.rows[0];
+    return { result: true, ok: true, notice: notice ? { id: String(notice.report_id), status: notice.report_status } : null };
+  }
+  const { role, flightGranted } = await loadActiveStaffAccess(db, account?.id);
+  const profile = staffProfilePayload(role, account?.name, false, flightGranted);
 
   if (normalizedAct === "me") {
     return { result: true, ok: true, staff: profile };
+  }
+
+  if (normalizedAct === "flight_access_get" || normalizedAct === "flight_access_save") {
+    if (role !== "developer") return staffFailure("developer_role_required");
+    const targetId = positivePlayerId(searchParams.get("targetId"));
+    if (!targetId || targetId > 2147483647) return staffFailure("invalid_player_id", 400);
+
+    if (normalizedAct === "flight_access_save") {
+      const enabled = searchParams.get("enabled");
+      if (enabled !== "0" && enabled !== "1") return staffFailure("invalid_enabled", 400);
+      const changed = await db.query(
+        `UPDATE player_staff_roles AS target
+         SET can_fly = $2, updated_at = now()
+         WHERE target.player_id = $1 AND target.role = 'admin' AND target.active
+           AND (target.expires_at IS NULL OR target.expires_at > now())
+           AND EXISTS (
+             SELECT 1 FROM player_staff_roles AS actor
+             WHERE actor.player_id = $3 AND actor.role = 'developer' AND actor.active
+               AND (actor.expires_at IS NULL OR actor.expires_at > now())
+           )
+         RETURNING (SELECT name FROM players WHERE id = target.player_id) AS name, can_fly`,
+        [targetId, enabled === "1", Number(account.id)]
+      );
+      const target = changed.rows[0];
+      if (!target) return staffFailure("active_admin_required");
+      await writeAuditEvent(db, { playerId: targetId, playerName: target.name,
+        eventType: "staff_flight_access_change", category: "moderation", severity: "info",
+        description: `Staff flight ${target.can_fly ? "enabled" : "disabled"} by ${account.name}`,
+        source: "staff_panel", metadata: { actorPlayerId: Number(account.id), enabled: target.can_fly } });
+      return { result: true, ok: true, targetId, targetName: target.name, enabled: target.can_fly };
+    }
+
+    const lookup = await db.query(
+      `SELECT players.name, staff.can_fly FROM player_staff_roles AS staff
+       JOIN players ON players.id = staff.player_id
+       WHERE staff.player_id = $1 AND staff.role = 'admin' AND staff.active
+         AND (staff.expires_at IS NULL OR staff.expires_at > now())`,
+      [targetId]
+    );
+    const target = lookup.rows[0];
+    if (!target) return staffFailure("active_admin_required");
+    return { result: true, ok: true, targetId, targetName: target.name, enabled: target.can_fly };
   }
 
   if (normalizedAct === "rainbow_name_get" || normalizedAct === "rainbow_name_save") {
@@ -344,11 +441,26 @@ export async function staffAjaxPayload(db, account, act, searchParams) {
          report.*,
          reporter.name AS reporter_name,
          target.name AS target_name,
-         handler.name AS handled_by_name
+         handler.name AS handled_by_name,
+         spectator.name AS spectated_by_name,
+         CASE
+           WHEN active_battle.room_id = report.room_id THEN 'report_battle'
+           WHEN active_battle.room_id IS NOT NULL THEN 'other_battle'
+           ELSE 'out_of_battle'
+         END AS target_presence
        FROM player_reports report
        JOIN players reporter ON reporter.id = report.reporter_player_id
        JOIN players target ON target.id = report.target_player_id
        LEFT JOIN players handler ON handler.id = report.handled_by_player_id
+       LEFT JOIN players spectator ON spectator.id = report.spectated_by_player_id
+       LEFT JOIN LATERAL (
+         SELECT member.room_id
+         FROM battle_room_players AS member
+         WHERE report.status = 'open' AND member.player_id = report.target_player_id
+           AND member.connected AND member.updated_at >= now() - interval '90 seconds'
+         ORDER BY member.updated_at DESC, member.room_id DESC
+         LIMIT 1
+       ) AS active_battle ON true
        WHERE ($1 = 'all' OR report.status = $1)
        ORDER BY CASE WHEN report.status = 'open' THEN 0 ELSE 1 END, report.created_at DESC
        LIMIT 100`,
@@ -364,16 +476,20 @@ export async function staffAjaxPayload(db, account, act, searchParams) {
     if (!Number.isSafeInteger(reportId) || reportId <= 0) return staffFailure("invalid_report_id", 400);
     if (!["reviewed", "dismissed", "actioned"].includes(status)) return staffFailure("invalid_report_status", 400);
     const updated = await db.query(
-      `UPDATE player_reports
-       SET status = $2,
-           staff_note = $3,
-           handled_by_player_id = $4,
-           reviewed_at = now()
-       WHERE id = $1
-       RETURNING *`,
+      `WITH decision AS (
+         UPDATE player_reports
+         SET status = $2, staff_note = $3, handled_by_player_id = $4, reviewed_at = now()
+         WHERE id = $1 AND status = 'open'
+         RETURNING *
+       ), queued_notice AS (
+         INSERT INTO player_report_result_notices (report_id, player_id, report_status)
+         SELECT id, reporter_player_id, status FROM decision
+         ON CONFLICT (report_id) DO NOTHING
+       )
+       SELECT * FROM decision`,
       [reportId, status, staffNote, Number(account.id)]
     );
-    if (!updated.rows[0]) return staffFailure("report_not_found", 404);
+    if (!updated.rows[0]) return staffFailure("report_not_open", 409);
     const report = updated.rows[0];
     await writeAuditEvent(db, {
       playerId: Number(report.target_player_id),
@@ -525,7 +641,7 @@ export async function executeBattleStaffAction(db, body) {
          RETURNING id, expires_at`,
         [targetPlayerId, reason, actorPlayerId, durationMinutes]
       );
-      mute = { id: String(inserted.rows[0].id), expiresAt: inserted.rows[0].expires_at, reason };
+      mute = { id: String(inserted.rows[0].id), expiresAt: inserted.rows[0].expires_at, reason, issuedByName: actor.name };
     }
 
     await client.query(
