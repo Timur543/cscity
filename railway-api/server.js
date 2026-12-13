@@ -39,7 +39,7 @@ import {
 } from "./case-loot.js";
 
 const PORT = Number(process.env.PORT || 3000);
-const API_BUILD_ID = "railway-api-2026-12-13-mute-chat-notice";
+const API_BUILD_ID = "railway-api-2026-12-13-telegram-link-once";
 const DAILY_LOGIN_REWARDS = Object.freeze([10, 15, 25, 35, 50]);
 const WORKSHOP_ENABLED = false;
 const ENHANCERS_ENABLED = false;
@@ -4767,14 +4767,13 @@ async function launcherTelegramStatus(account, req, executor = pgPool) {
   }
 
   const ipHash = launcherIpHash(req);
-  const linked = Boolean(binding);
-  const verified = linked && Boolean(ipHash) && safeTokenEquals(binding.last_ip_hash, ipHash);
+  const verified = Boolean(binding);
   return {
     available: true,
     required: !verified,
     verified,
-    linked,
-    reason: verified ? "verified" : (linked ? "ip_changed" : "not_linked"),
+    linked: verified,
+    reason: verified ? "verified" : "not_linked",
     state: verified ? "confirmed" : "required",
     user: telegramUserPayload(binding),
     confirmedAt: postgresTimestamp(binding?.confirmed_at) || null,
@@ -4875,10 +4874,6 @@ async function telegramSystemState(executor = pgPool, { lock = false } = {}) {
   return result.rows[0] || null;
 }
 
-function telegramPairingPurpose(status) {
-  return status?.linked ? "ip_reverify" : "link";
-}
-
 async function createTelegramLoginRequest(account, device, req) {
   if (!pgPool || !TELEGRAM_LINK_API_TOKEN) {
     return { ok: false, status: 503, error: "telegram_link_unavailable" };
@@ -4900,9 +4895,9 @@ async function createTelegramLoginRequest(account, device, req) {
 
   const ipHash = bindingStatus.ipHash;
   if (!ipHash) return { ok: false, status: 503, error: "launcher_ip_unavailable" };
-  const purpose = telegramPairingPurpose(bindingStatus);
+  const purpose = "link";
   const linkKeyHash = launcherLinkKeyHash(account.key);
-  const expectedTelegramUserId = Number(bindingStatus.user?.id || 0) || null;
+  const expectedTelegramUserId = null;
   const client = await pgPool.connect();
   try {
     await client.query("BEGIN");
@@ -5382,25 +5377,11 @@ async function botTelegramAccountStatus(telegramUserIdValue) {
       )
     ? rawBinding
     : null;
-  const loginResult = binding
-    ? await pgPool.query(
-      `SELECT *
-       FROM launcher_telegram_login_requests
-       WHERE player_id = $1
-         AND expected_telegram_user_id = $2
-         AND purpose = 'ip_reverify'
-         AND state IN ('pending', 'claimed')
-         AND expires_at > now()
-       ORDER BY created_at DESC
-       LIMIT 1`,
-      [Number(binding.player_id), telegramUserId]
-    )
-    : { rows: [] };
-  const loginRequest = loginResult.rows[0] || null;
   const codeResult = await pgPool.query(
     `SELECT request_id, purpose, state, expires_at
      FROM launcher_telegram_pairing_codes
      WHERE telegram_user_id = $1
+       AND purpose = 'link'
        AND state IN ('issued', 'claimed')
        AND expires_at > now()
      ORDER BY created_at DESC
@@ -5421,10 +5402,7 @@ async function botTelegramAccountStatus(telegramUserIdValue) {
         key: String(binding.player_key || "")
       })
     } : null,
-    pendingLogin: loginRequest ? {
-      requestId: String(loginRequest.request_id),
-      expiresAt: postgresTimestamp(loginRequest.expires_at)
-    } : null,
+    pendingLogin: null,
     activePairing: activeCode ? {
       requestId: String(activeCode.request_id),
       purpose: String(activeCode.purpose),
@@ -7209,66 +7187,23 @@ async function createBotTelegramPairingCode(rawUser, chatIdValue) {
         [telegramUser.id]
       );
       const binding = bindingResult.rows[0] || null;
-      let purpose = "link";
-      let expectedPlayerId = null;
-      let loginRequestId = null;
       if (binding) {
-        const loginResult = await client.query(
-          `SELECT *
-           FROM launcher_telegram_login_requests
-           WHERE player_id = $1
-             AND expected_telegram_user_id = $2
-             AND purpose = 'ip_reverify'
-             AND state IN ('pending', 'claimed')
-             AND expires_at > now()
-           ORDER BY created_at DESC
-           LIMIT 1
-           FOR UPDATE`,
-          [Number(binding.player_id), telegramUser.id]
-        );
-        const loginRequest = loginResult.rows[0];
-        if (!loginRequest) {
-          await client.query("ROLLBACK");
-          return {
-            ok: false,
-            status: 409,
-            error: "telegram_already_bound",
-            player: {
-              id: Number(binding.player_id),
-              name: String(binding.player_name || "")
-            }
-          };
-        }
-        if (loginRequest.state === "claimed") {
-          const claimedResult = await client.query(
-            `SELECT request_id, state, expires_at
-             FROM launcher_telegram_pairing_codes
-             WHERE login_request_id = $1
-               AND state = 'claimed'
-             LIMIT 1`,
-            [String(loginRequest.request_id)]
-          );
-          await client.query("ROLLBACK");
-          return {
-            ok: false,
-            status: 409,
-            error: "telegram_confirmation_pending",
-            pairing: claimedResult.rows[0] ? {
-              requestId: String(claimedResult.rows[0].request_id),
-              state: "claimed",
-              expiresAt: postgresTimestamp(claimedResult.rows[0].expires_at)
-            } : null
-          };
-        }
-        purpose = "ip_reverify";
-        expectedPlayerId = Number(binding.player_id);
-        loginRequestId = String(loginRequest.request_id);
+        await client.query("ROLLBACK");
+        return {
+          ok: false,
+          status: 409,
+          error: "telegram_already_bound",
+          player: { id: Number(binding.player_id), name: String(binding.player_name || "") }
+        };
       }
+
+      const purpose = "link";
 
       const claimedResult = await client.query(
         `SELECT request_id, state, expires_at
          FROM launcher_telegram_pairing_codes
          WHERE telegram_user_id = $1
+           AND purpose = 'link'
            AND state = 'claimed'
            AND expires_at > now()
          ORDER BY created_at DESC
@@ -7318,8 +7253,8 @@ async function createBotTelegramPairingCode(rawUser, chatIdValue) {
           telegramUser.firstName,
           telegramUser.lastName,
           purpose,
-          expectedPlayerId,
-          loginRequestId,
+          null,
+          null,
           Number(systemState.binding_epoch),
           chatId,
           expiresAt.toISOString()
@@ -7333,10 +7268,7 @@ async function createBotTelegramPairingCode(rawUser, chatIdValue) {
         code,
         purpose,
         expiresAt: expiresAt.toISOString(),
-        player: binding ? {
-          id: Number(binding.player_id),
-          name: String(binding.player_name || "")
-        } : null
+        player: null
       };
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
@@ -7388,6 +7320,7 @@ async function listBotTelegramConfirmations(limitValue = 20) {
      FROM launcher_telegram_pairing_codes c
      JOIN players p ON p.id = c.player_id
      WHERE c.state = 'claimed'
+       AND c.purpose = 'link'
        AND c.confirmation_notified_at IS NULL
        AND c.expires_at > now()
        AND c.binding_epoch = $1
