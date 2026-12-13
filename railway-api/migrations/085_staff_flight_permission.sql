@@ -1,0 +1,2 @@
+ALTER TABLE player_staff_roles
+  ADD COLUMN IF NOT EXISTS can_fly BOOLEAN NOT NULL DEFAULT false;
