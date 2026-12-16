@@ -1,4 +1,6 @@
-const PANEL_VERSION = 48;
+const PANEL_VERSION = 49;
+const MIN_API_VERSION = 48;
+const wideJournal = window.matchMedia("(min-width: 1200px)");
 const CONFIG = window.__LOG_PANEL_CONFIG__ || {};
 const API_BASE = String(CONFIG.apiBaseUrl || "https://contra-city-api-production-fedf.up.railway.app").replace(/\/+$/, "");
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -208,6 +210,7 @@ function signOut(callApi = true) {
   state.search = "";
   state.page = 1;
   state.currentView = "dashboard";
+  closeFilters();
   $$(".content-view").forEach(node => node.classList.toggle("hidden", node.id !== "dashboard-view"));
   setActiveNav($(".nav-item[data-view=dashboard]"));
   $("#page-title").textContent = "Главная";
@@ -240,9 +243,9 @@ async function loadInitialData() {
 async function loadMeta() {
   state.meta = await api("/admin/logs/meta");
   $("#panel-version").textContent = `Панель v${PANEL_VERSION} · API ${state.meta.panelApiVersion ? `v${state.meta.panelApiVersion}` : "старая версия"}`;
-  const incompatible = Number(state.meta.panelApiVersion || 0) < PANEL_VERSION;
+  const incompatible = Number(state.meta.panelApiVersion || 0) < MIN_API_VERSION;
   $("#compatibility-notice").classList.toggle("hidden", !incompatible);
-  $("#compatibility-notice").textContent = "API панели не обновлён: названия предметов и статистика могут быть недоступны. Нужна версия API панели v47.";
+  $("#compatibility-notice").textContent = "API панели не обновлён: названия предметов и статистика могут быть недоступны. Нужна версия API панели v48.";
   const categories = state.meta.categories || [];
   $("#filter-category").innerHTML = `<option value="">Все категории</option>${categories.map((item) => `<option value="${escapeHtml(item)}">${escapeHtml(CATEGORY_LABELS[item] || item)}</option>`).join("")}`;
   const types = state.meta.event_types || [];
@@ -460,6 +463,7 @@ function setActiveNav(activeNode) {
 function switchView(view, options = {}) {
   state.eventRequestId += 1;
   state.currentView = view;
+  closeFilters();
   $("#export-button").classList.toggle("hidden", view === "players" || view === "admins" || !state.admin?.permissions.includes("export"));
   $$(".content-view").forEach((node) => node.classList.add("hidden"));
   $(`#${view}-view`)?.classList.remove("hidden");
@@ -473,8 +477,25 @@ function switchView(view, options = {}) {
   if (view === "players") searchPlayers();
 }
 
-function openFilters() { $("#filter-drawer").classList.add("open"); $("#filter-drawer").setAttribute("aria-hidden", "false"); $("#drawer-backdrop").classList.remove("hidden"); }
-function closeFilters() { $("#filter-drawer").classList.remove("open"); $("#filter-drawer").setAttribute("aria-hidden", "true"); $("#drawer-backdrop").classList.add("hidden"); }
+function openFilters() {
+  const drawer = $("#filter-drawer");
+  drawer.inert = false;
+  drawer.classList.add("open");
+  drawer.setAttribute("aria-hidden", "false");
+  $("#drawer-backdrop").classList.remove("hidden");
+}
+
+function closeFilters() {
+  const drawer = $("#filter-drawer");
+  const docked = wideJournal.matches && state.currentView === "events" && Boolean(state.admin);
+  drawer.classList.remove("open");
+  drawer.classList.toggle("docked", docked);
+  drawer.setAttribute("aria-hidden", String(!docked));
+  drawer.inert = !docked;
+  $("#drawer-backdrop").classList.add("hidden");
+}
+
+wideJournal.addEventListener("change", closeFilters);
 
 function applyFiltersFromForm() {
   const data = new FormData($("#filter-form"));
@@ -561,6 +582,7 @@ function bindUi() {
   $("#stats-period").addEventListener("change", () => loadStats());
   $("#export-button").addEventListener("click", exportCsv);
   $("#filter-button").addEventListener("click", openFilters);
+  closeFilters();
   $(".drawer-close").addEventListener("click", closeFilters);
   $("#drawer-backdrop").addEventListener("click", closeFilters);
   $("#filter-form").addEventListener("submit", (event) => { event.preventDefault(); applyFiltersFromForm(); });
