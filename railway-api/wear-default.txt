@@ -5338,7 +5338,7 @@ msgid "wear_Heads_spec02_desc"
 msgstr "Мимы - отдельная каста бойцов Контра Сити, сражающиеся в абсолютной тишине."
 
 msgid "wear_Heads_spec02_desca"
-msgstr "Защита от всех типов оружия +2%"
+msgstr "Защита от всех типов оружия +4%"
 
 msgid "wear_Backpacks_octopus_name"
 msgstr "Осьминог Павка"
@@ -6085,7 +6085,7 @@ msgid "wear_Heads_spec03_desc"
 msgstr "Сразу видно, что с этим весельчаком шутки плохи, если не сказать – смертельно опасны."
 
 msgid "wear_Heads_spec03_desca"
-msgstr "Защита от всех типов оружия +4%"
+msgstr "Защита от всех типов оружия +5%"
 
 msgid "wear_Hats_santa_name"
 msgstr "Морозко"

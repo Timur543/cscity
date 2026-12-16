@@ -39,7 +39,7 @@ import {
 } from "./case-loot.js";
 
 const PORT = Number(process.env.PORT || 3000);
-const API_BUILD_ID = "railway-api-2026-12-13-telegram-link-once";
+const API_BUILD_ID = "railway-api-2026-12-16-training-prices";
 const DAILY_LOGIN_REWARDS = Object.freeze([10, 15, 25, 35, 50]);
 const WORKSHOP_ENABLED = false;
 const ENHANCERS_ENABLED = false;
@@ -1085,8 +1085,8 @@ const WEAPON_DAMAGE_BALANCE = Object.freeze({
   ohca_torch_f: { name: "Светоч", near: 15, kind: "melee", effect: 1 },
   thca_katana_b: { name: "Самурай", near: 35, kind: "melee", effect: 2 },
   thca_scythe_b: { name: "Косарь", near: 35, kind: "melee", effect: 2 },
-  ohca_candy2: { name: "Новогодняя Карамель", near: 20, kind: "melee", effect: 1 },
-  ohca_candy: { name: "Огненная Карамель", near: 20, kind: "melee", effect: 5 },
+  ohca_candy2: { name: "Новогодняя Карамель", near: 20, kind: "melee", effect: 5 },
+  ohca_candy: { name: "Огненная Карамель", near: 20, kind: "melee", effect: 1 },
   ohca_icicle_w: { name: "Ледовик", near: 15, kind: "melee", effect: 5 },
   hg_makarov: { name: "Партизан / ГОСТ Партизан", near: 20, kind: "ranged" },
   hg_tt: { name: "Комиссар", near: 22, kind: "ranged" },
@@ -1175,6 +1175,7 @@ function weapon(id, wt, slot, sname, price, extra = {}) {
   const identity = weaponIdentityBySname.get(String(sname).toLowerCase());
   const ammunition = baseWeaponAmmoBySname.get(String(sname).toLowerCase());
   const textId = weaponTextIdBySname.get(String(sname).toLowerCase()) ?? id;
+  const projectileLifetimeMs = String(sname).toLowerCase() === "gl_ex41" ? 3100 : 2800;
   return {
     itype: 1,
     id,
@@ -1196,7 +1197,7 @@ function weapon(id, wt, slot, sname, price, extra = {}) {
     ...effectiveWeaponStars(sname),
     ...tableWeaponDamageStats(sname),
     ...(["gl_milkor", "gl_milkor_a", "gl_ex41", "gl_snowlauncher", "gl_grenadelauncher03"].includes(String(sname).toLowerCase())
-      ? { lt: 6200, projectileLifetimeMs: 3100 } : {})
+      ? { lt: projectileLifetimeMs * 2, projectileLifetimeMs } : {})
   };
 }
 
@@ -2131,6 +2132,18 @@ function appendWearBonusText(text, bonus) {
 
 const BALANCED_SET_BOOT_NAMES = new Set(["sneak02", "boot01", "sneakV202", "sneakV203", "mummy", "sneakV2B02", "tactical01", "tactical02", "sneakV2B06", "sneakV2B04", "sneakV2B10", "sneakV2B08", "zadira", "sneakV2B05", "prizrak", "tacticalB01", "stalker", "avenger"]);
 
+// Store revision and admin toggles share the existing shop availability controls.
+const HOLIDAY_SHOP_TOGGLE = 8;
+const holidayHeadNames = new Set(["spec04", "franky"]);
+
+const universalProtectionHeadSeasons = new Map([
+  ["bald01", 2], ["bald02", 2], ["black02", 2], ["black03", 2],
+  ["blond01", 2], ["blond02", 2], ["blond03", 2], ["brown04", 2],
+  ["black01", 3], ["brown03", 3], ["spec01", 3],
+  ["spec02", 4], ["black04", 4],
+  ["spec03", 5],
+]);
+
 function wearTextFor(slot, sname) {
   const key = `${slot || ""}:${String(sname || "")}`;
   const prefix = `wear_${slot}_${sname}`;
@@ -2140,6 +2153,8 @@ function wearTextFor(slot, sname) {
     if (typeof value === "string") localized[field] = value;
   }
   const result = { ...(wearTextOverrides[key] || {}), ...localized };
+  const headSeason = slot === "Heads" ? universalProtectionHeadSeasons.get(sname) : undefined;
+  if (headSeason !== undefined) result.desca = `Защита от всех типов оружия +${headSeason}%`;
   if (slot === "Boots" && !BALANCED_SET_BOOT_NAMES.has(sname)) {
     const otherBonuses = String(result.desca || "").split(/\r?\n/)
       .filter((line) => !/скорост[ьи]|прыж|немного меньше, чем у ботинок/iu.test(line))
@@ -2202,7 +2217,7 @@ const wearPrices = {
   "Pants:mummy": { price: 275, nlvl: 20, iS: 0 },
   "Boots:mummy": { price: 150, nlvl: 20, iS: 0 },
   "Masks:mummy_H": { price: 300, nlvl: 20, iS: 0 },
-  "Others:skrab": { price: 99999, nlvl: 999, iS: 0 },
+  "Others:skrab": { price: 500, nlvl: 1, iS: 0 },
   //dead moroz
   "Hats:santa": { price: 300, nlvl: 14, iS: 0 },
   "Masks:santa": { price: 300, nlvl: 14, iS: 0 },
@@ -2272,9 +2287,9 @@ const wearPrices = {
   "Others:infernal": { price: 600, nlvl: 42, iS: 0 },
   "Backpacks:infernalRaven": { price: 600, nlvl: 42, iS: 0 },
   //kiborg
-  "Masks:maskB02": { price: 99999, nlvl: 999, iS: 0 },
+  "Masks:maskB02": { price: 500, nlvl: 1, iS: 0 },
   "Shirts:hoodB05": { price: 500, nlvl: 10, iS: 0 },
-  "Pants:sportB05": { price: 9999, nlvl: 999, iS: 0 },
+  "Pants:sportB05": { price: 500, nlvl: 1, iS: 0 },
   "Boots:sneakV2B04": { price: 500, nlvl: 10, iS: 0 },
   //strannik
   "Hats:hatB01": { price: 340, nlvl: 21, iS: 0 },
@@ -2640,21 +2655,40 @@ const shopAssemblages = shopSetLayout.map(({ code, section }, rank) => {
   };
 });
 
+// Heads have their own seasonal placement even when they also appear in a set.
+for (const [rank, item] of legacyShopWears.entries()) {
+  if (item.wt === wearSlotIds.Heads) {
+    if (holidayHeadNames.has(item.sname)) {
+      shopWearLayout.set(item.id, { rank, section: "Other", saleToggle: HOLIDAY_SHOP_TOGGLE });
+    } else {
+      const season = universalProtectionHeadSeasons.get(item.sname) ?? 5;
+      shopWearLayout.set(item.id, { rank, section: `Season ${season}` });
+    }
+  }
+}
+
 const shopWearDisplayOrder = [...shopWears]
   .sort((a, b) => (shopWearLayout.get(a.id)?.rank ?? -1) - (shopWearLayout.get(b.id)?.rank ?? -1))
   .map((item) => ({ ...item, shopSection: shopWearLayout.get(item.id)?.section ?? "No season" }));
 
+function shopSaleToggle(item, section) {
+  const holidayToggle = Number(item.itype) === 3 ? shopWearLayout.get(Number(item.id))?.saleToggle : undefined;
+  return holidayToggle ?? shopSeasonNumber(section);
+}
+
 const shopSeasonCatalog = [];
 for (const [items, field] of [[shopWeaponDisplayOrder, "weaponCount"], [shopWearDisplayOrder, "wearCount"]]) {
   for (const item of items) {
-    const season = shopSeasonNumber(item.shopSection);
+    const season = shopSaleToggle(item, item.shopSection);
     if (!season) continue;
     let entry = shopSeasonCatalog.find(row => row.season === season);
     if (!entry) {
-      entry = { season, weaponCount: 0, wearCount: 0 };
+      entry = { season, weaponCount: 0, wearCount: 0, headCount: 0 };
+      if (season === HOLIDAY_SHOP_TOGGLE) entry.label = "Праздничные головы · Other";
       shopSeasonCatalog.push(entry);
     }
     entry[field]++;
+    if (field === "wearCount" && item.wt === wearSlotIds.Heads) entry.headCount++;
   }
 }
 shopSeasonCatalog.sort((a, b) => a.season - b.season);
@@ -2700,26 +2734,20 @@ const abilityValueDefinitions = {
   16: { type: "2", key: "zhdecdam", values: [5, 10, 15, 20, 25] }
 };
 
-const abilityEntryPrices = [1260, 2940];
-// Цены отметок 3, 4 и 5 по каждой способности.
-const abilityAdvancedPrices = {
-  1: [200, 400, 1200],
-  2: [200, 400, 1200],
-  3: [300, 600, 1800],
-  4: [350, 700, 2100],
-  5: [300, 600, 1800],
-  6: [210, 420, 1260],
-  7: [350, 700, 2100], // Барахольщик
-  8: [210, 420, 1260], // Немаленький
-  9: [210, 420, 1260], // Максималист
-  10: [300, 600, 1800], // Точность по ГОСТу
-  11: [210, 420, 1260], // Охотник за головами
-  12: [500, 500, 500],
-  13: [500, 500, 500],
-  14: [500, 500, 500],
-  15: [500, 500, 500],
-  16: [500, 500, 500]
+const abilityPrices = {
+  1: [130, 200, 300, 450, 1200], // Шмотник
+  2: [130, 200, 300, 450, 1200], // Здоровяк
+  3: [180, 250, 400, 700, 1800], // Бегун
+  4: [160, 230, 350, 600, 2100], // Железный Феликс
+  5: [130, 200, 300, 450, 1800], // Шустряк
+  6: [130, 200, 300, 450, 1800], // Доктор Гаус
+  7: [180, 250, 400, 700, 2100], // Барахольщик
+  8: [130, 200, 300, 450, 1260], // Немаленький (минимальный урон)
+  9: [130, 200, 300, 450, 1260], // Максималист
+  10: [130, 200, 300, 450, 1800], // Точность по ГОСТу
+  11: [130, 200, 300, 450, 1260], // Охотник за головами
 };
+const zombieAbilityPrices = [1260, 2940, 500, 500, 500];
 const abilityCatalog = [];
 
 for (const [abilityIdText, definition] of Object.entries(abilityValueDefinitions)) {
@@ -2732,7 +2760,7 @@ for (const [abilityIdText, definition] of Object.entries(abilityValueDefinitions
       v: JSON.stringify([{ t: definition.type, [definition.key]: String(definition.values[level - 1]) }]),
       sc: cost(
         5000 + abilityId * 10 + level,
-        abilityEntryPrices[level - 1] ?? abilityAdvancedPrices[abilityId]?.[level - 3] ?? 100 * level
+        (abilityPrices[abilityId] ?? zombieAbilityPrices)[level - 1]
       )
     });
   }
@@ -3450,7 +3478,7 @@ async function savePostgresStore(nextStore) {
            VALUES ($1, $2, $3, $4, now())
            ON CONFLICT (player_id, achievement_id) DO UPDATE SET
              current_value = EXCLUDED.current_value,
-             claimed_value = EXCLUDED.claimed_value,
+             claimed_value = GREATEST(player_achievements.claimed_value, EXCLUDED.claimed_value),
              updated_at = now()`,
           [account.id, Number(achievementId), Number(progress.v || 0), Number(progress.c || 0)]
         );
@@ -5480,6 +5508,12 @@ function donateOrderPayload(row) {
   };
 }
 
+function isHolidayDonateProduct(product) {
+  if (product.reward_kind !== "wear_set") return false;
+  const set = donateWearSetsById.get(Number(product.reward_amount));
+  return Boolean(set?.items.some(([slot, name]) => slot === "Heads" && holidayHeadNames.has(name)));
+}
+
 async function listDonateProducts() {
   if (!pgPool) return { ok: false, status: 503, error: "postgres_required" };
   const result = await pgPool.query(
@@ -5492,10 +5526,12 @@ async function listDonateProducts() {
      WHERE p.active = TRUE
      ORDER BY p.display_order ASC, p.id ASC`
   );
+  const showHolidayItems = result.rows.some(isHolidayDonateProduct) &&
+    isShopSeasonEnabled(await readShopSeasonState(pgPool), HOLIDAY_SHOP_TOGGLE);
   return {
     ok: true,
     currency: "XTR",
-    products: result.rows.map(donateProductPayload)
+    products: result.rows.filter(row => showHolidayItems || !isHolidayDonateProduct(row)).map(donateProductPayload)
   };
 }
 
@@ -6415,6 +6451,10 @@ async function validateStoreProductEligibility(client, playerId, product) {
     const setItems = donateWearSetItems(rewardAmount);
     if (!setItems?.length) {
       return { ok: false, status: 409, error: "store_reward_unsupported" };
+    }
+    if (isHolidayDonateProduct(product) &&
+        !isShopSeasonEnabled(await readShopSeasonState(client, "FOR SHARE"), HOLIDAY_SHOP_TOGGLE)) {
+      return { ok: false, status: 404, error: "donate_product_not_found" };
     }
     const ownedKeys = await ownedDonateWearSetKeys(client, playerId, setItems);
     if (ownedKeys.length === setItems.length) {
@@ -8499,7 +8539,8 @@ function clone(value) {
 }
 
 const playerStatKeys = ["k", "d", "s", "hs", "ns", "pt", "w", "l", "dhs", "dns", "do", "re", "mdo", "mre", "sh", "hi"];
-const STATISTIC_RESET_COST = 30;
+const STATISTIC_RESET_COST = 100;
+const CHANGE_NAME_COST = 500;
 
 function statNumber(value, fallback = 0) {
   const number = Number(value);
@@ -8748,7 +8789,8 @@ function profilePayload(account, full = false) {
     },
     conf: {
       cst: {
-        cn: 30
+        cn: CHANGE_NAME_COST,
+        sr: STATISTIC_RESET_COST
       },
       mdr: legacyPermissionPayload(staff.role),
       staff,
@@ -8813,7 +8855,7 @@ function inventoryPayload(account) {
 }
 
 function shopGearPayload(state, includeUpgrades) {
-  const visible = item => isShopSeasonEnabled(state, shopSeasonNumber(item.shopSection));
+  const visible = item => isShopSeasonEnabled(state, shopSaleToggle(item, item.shopSection));
   return {
     shopRevision: state.revision,
     weap: {
@@ -9053,14 +9095,16 @@ function achievementValueFor(account, achievement) {
   return 0;
 }
 
-function achievementProgressFor(account) {
+function achievementProgressFor(account, completed = new Set(account.completedAchievementIds || [])) {
   return Object.fromEntries(
     achievementCatalog.map((achievement) => {
-      const value = Math.max(0, Math.trunc(achievementValueFor(account, achievement)));
+      const target = Number(achievement.v || 0);
+      const earned = completed.has(Number(achievement.id));
+      const value = Math.max(earned ? target : 0, Math.trunc(achievementValueFor(account, achievement)));
       return [
         String(achievement.id),
         {
-          c: value >= Number(achievement.v || 0) ? 1 : 0,
+          c: value >= target ? 1 : 0,
           v: value
         }
       ];
@@ -9068,13 +9112,22 @@ function achievementProgressFor(account) {
   );
 }
 
-function achievementsPayload(account) {
+async function achievementsPayload(account) {
+  let progress = achievementProgressFor(account);
+  if (pgPool) {
+    const stats = await loadAchievementAccountFromPostgres(pgPool, account.id);
+    const { rows } = await pgPool.query(
+      "SELECT achievement_id FROM player_achievements WHERE player_id = $1 AND claimed_value > 0",
+      [account.id]
+    );
+    progress = achievementProgressFor(stats || account, new Set(rows.map((row) => Number(row.achievement_id))));
+  }
   return {
     result: true,
     b: account.vipTier && account.vipTier !== "none"
       ? achievementBase.map(item => ({ ...item, r: vipReward(item.r, account.vipTier) })) : achievementBase,
     u: {
-      data: JSON.stringify(achievementProgressFor(account))
+      data: JSON.stringify(progress)
     }
   };
 }
@@ -9119,6 +9172,8 @@ async function loadAchievementAccountFromPostgres(client, playerId) {
 
 async function syncPostgresAchievements(client, playerId, progressBeforeEvent) {
   if (!achievementCatalog.length) return [];
+  // Serialize the claim check with other rewards and paid statistics resets.
+  await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [playerId]);
   const account = await loadAchievementAccountFromPostgres(client, playerId);
   if (!account) return [];
 
@@ -9162,7 +9217,9 @@ async function syncPostgresAchievements(client, playerId, progressBeforeEvent) {
       `INSERT INTO player_achievements (player_id, achievement_id, current_value, claimed_value, updated_at)
        VALUES ($1, $2, $3, $4, now())
        ON CONFLICT (player_id, achievement_id) DO UPDATE SET
-         current_value = EXCLUDED.current_value,
+         current_value = CASE WHEN player_achievements.claimed_value > 0
+           THEN GREATEST(player_achievements.current_value, EXCLUDED.current_value)
+           ELSE EXCLUDED.current_value END,
          claimed_value = GREATEST(player_achievements.claimed_value, EXCLUDED.claimed_value),
          updated_at = now()`,
       [account.id, Number(achievement.id), currentValue, complete]
@@ -9331,9 +9388,14 @@ function isSupportedStatisticResetType(type) {
   return Number.isInteger(type) && type >= 1 && type <= 4;
 }
 
-function applyStatisticResetToAccount(account, type) {
+// Keep aligned with the dossier's WeaponTypeHelper.GetWeaponSlot.
+const weaponStatTypesBySlot = [null, [1, 2], [3], [4], [5, 6, 11, 12], [7], [8, 9, 15], [10]];
+
+function applyStatisticResetToAccount(account, type, weaponTypes) {
   if (type === 1) {
-    account.weaponStats = [];
+    account.weaponStats = (account.weaponStats || []).filter(
+      (item) => !weaponTypes.includes(Number(item.wt ?? item.weapon_type))
+    );
     return "weapon";
   }
   if (type === 2) {
@@ -9351,7 +9413,7 @@ function applyStatisticResetToAccount(account, type) {
   return "";
 }
 
-async function resetStatisticPostgres(account, type) {
+async function resetStatisticPostgres(account, type, weaponSlot, weaponTypes) {
   return enqueuePostgresMutation(async () => {
     let client = null;
     try {
@@ -9375,8 +9437,15 @@ async function resetStatisticPostgres(account, type) {
       }
 
       const scope = ["", "weapon", "common", "mode", "map"][type];
+      if (type === 1 || type === 2) {
+        // Capture achievements earned by historical statistics before deleting them.
+        await syncPostgresAchievements(client, account.id);
+      }
       if (type === 1) {
-        await client.query("DELETE FROM player_weapon_stats WHERE player_id = $1", [Number(account.id)]);
+        await client.query(
+          "DELETE FROM player_weapon_stats WHERE player_id = $1 AND weapon_type = ANY($2::int[])",
+          [Number(account.id), weaponTypes]
+        );
       } else if (type === 2) {
         await client.query(
           "UPDATE players SET stats = '{}'::jsonb WHERE id = $1",
@@ -9411,15 +9480,15 @@ async function resetStatisticPostgres(account, type) {
         }[scope],
         oldValue: { balance: money },
         newValue: { balance: nextMoney, type, scope },
-        metadata: { cost: STATISTIC_RESET_COST, type, scope }
+        metadata: { cost: STATISTIC_RESET_COST, type, scope, ...(type === 1 ? { weaponSlot } : {}) }
       });
       await client.query("COMMIT");
 
       const fresh = await loadPostgresAccount(account.id);
       if (fresh) store.accounts[String(fresh.id)] = fresh;
       account.money = nextMoney;
-      applyStatisticResetToAccount(account, type);
-      console.log(`[stats-reset] pg player=${account.id} type=${type} scope=${scope} before=${money} after=${nextMoney}`);
+      applyStatisticResetToAccount(account, type, weaponTypes);
+      console.log(`[stats-reset] pg player=${account.id} type=${type} scope=${scope} weaponSlot=${weaponSlot} before=${money} after=${nextMoney}`);
       return ok({ req: "", vcur: nextMoney });
     } catch (error) {
       if (client) {
@@ -9437,17 +9506,26 @@ async function resetStatisticPostgres(account, type) {
   });
 }
 
-async function resetStatistic(account, url) {
-  const type = Number(url.searchParams.get("t") || 0);
-  if (!isSupportedStatisticResetType(type)) return { result: false, err: [1] };
-  if (pgPool) return resetStatisticPostgres(account, type);
+async function resetStatistic(account, url, resetWeaponSlot = false) {
+  const type = resetWeaponSlot ? 1 : Number(url.searchParams.get("t") || 0);
+  const slotParam = url.searchParams.get("ws");
+  if (!isSupportedStatisticResetType(type) ||
+      (type === 1 && (!resetWeaponSlot || !/^[1-7]$/.test(slotParam || "")))) {
+    return { result: false, err: [1] };
+  }
+  const weaponSlot = type === 1 ? Number(slotParam) : 0;
+  const weaponTypes = weaponStatTypesBySlot[weaponSlot];
+  if (pgPool) return resetStatisticPostgres(account, type, weaponSlot, weaponTypes);
   if (Number(account.money || 0) < STATISTIC_RESET_COST) return { result: false, err: [2] };
 
   const money = Number(account.money || 0);
-  const scope = applyStatisticResetToAccount(account, type);
+  account.completedAchievementIds = Object.entries(achievementProgressFor(account))
+    .filter(([, progress]) => progress.c > 0)
+    .map(([id]) => Number(id));
+  const scope = applyStatisticResetToAccount(account, type, weaponTypes);
   account.money = money - STATISTIC_RESET_COST;
   persist(account);
-  console.log(`[stats-reset] json player=${account.id} type=${type} scope=${scope} before=${money} after=${account.money}`);
+  console.log(`[stats-reset] json player=${account.id} type=${type} scope=${scope} weaponSlot=${weaponSlot} before=${money} after=${account.money}`);
   return ok({ req: "", vcur: account.money });
 }
 
@@ -9463,8 +9541,11 @@ function battleEquipmentSeasons(account) {
   for (const key of viewWearKeys) {
     const id = Number(account.view?.[key]);
     if (id > 0) {
-      const section = shopWearLayout.get(id)?.section;
-      wears[id] = section === "Other" ? 0 : shopSeasonNumber(section) || -1;
+      const layout = shopWearLayout.get(id);
+      const section = layout?.section;
+      // Holiday availability controls purchases only. Owned heads still require season 5.
+      wears[id] = layout?.saleToggle === HOLIDAY_SHOP_TOGGLE ? 5 :
+        section === "Other" ? 0 : shopSeasonNumber(section) || -1;
     }
   }
   return { weapons, wears };
@@ -13121,7 +13202,7 @@ async function buyItemPostgres(account, item, price, season) {
 async function buyItem(account, item) {
   if (!item) return { result: false, err: [1] };
   const section = isWeaponItem(item) ? shopWeaponLayout.get(Number(item.w_id)) : shopWearLayout.get(item.id)?.section;
-  const season = shopSeasonNumber(section);
+  const season = shopSaleToggle(item, section);
   const price = itemPrice(item);
   if (isWeaponItem(item) && !isValidShopPrice(price)) {
     console.error(`[buy-item] invalid weapon price player=${account.id} key=${inventoryItemKey(item)} item=${inventoryItemId(item)} price=${price}`);
@@ -13734,6 +13815,58 @@ async function saveTaunts(account, url) {
   return ok();
 }
 
+async function changeNamePostgres(account, name, initialSetRequested) {
+  return enqueuePostgresMutation(async () => {
+    const client = await pgPool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows: [player] } = await client.query(
+        "SELECT cckey, name, name_pending, money FROM players WHERE id = $1 FOR UPDATE",
+        [account.id]
+      );
+      let error = !player || player.cckey !== account.key || (initialSetRequested && !player.name_pending) ? 1 : 0;
+      const price = initialSetRequested || player?.name === name ? 0 : CHANGE_NAME_COST;
+      if (!error && Number(player.money) < price) error = 101;
+      if (!error) {
+        await client.query("SELECT pg_advisory_xact_lock(11, hashtext(lower($1)))", [name]);
+        const taken = await client.query(
+          "SELECT 1 FROM players WHERE id <> $1 AND lower(btrim(name)) = lower($2) LIMIT 1",
+          [account.id, name]
+        );
+        if (taken.rows.length) error = 302;
+      }
+      if (error) {
+        await client.query("ROLLBACK");
+        return { error };
+      }
+
+      const { rows: [updated] } = await client.query(
+        `UPDATE players SET name = $2, money = money - $3,
+          name_pending = CASE WHEN $4 THEN false ELSE name_pending END, updated_at = clock_timestamp()
+         WHERE id = $1 RETURNING name, money, name_pending, updated_at`,
+        [account.id, name, price, initialSetRequested]
+      );
+      if (player.name !== updated.name) {
+        await auditGameEvent(client, {
+          playerId: account.id, eventType: "player_name_change", category: "profile", severity: "notice",
+          description: `Ник изменён: ${player.name} → ${updated.name}`,
+          oldValue: { name: player.name }, newValue: { name: updated.name }, metadata: { cost: price }
+        });
+      }
+      await client.query("COMMIT");
+      return {
+        name: updated.name, money: Number(updated.money), namePending: Boolean(updated.name_pending),
+        updatedAt: postgresTimestamp(updated.updated_at)
+      };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+}
+
 async function changeName(account, url) {
   const { act: action } = normalizedAjaxRoute(url);
   const initialSetRequested = action === "cname" && url.searchParams.get("set") === "1";
@@ -13761,28 +13894,32 @@ async function changeName(account, url) {
     if (nameExists) return { result: false, names: [], err: [{ n: 302 }] };
     return ok({ names: [] });
   }
-  if (initialSetRequested && !account.namePending) return { result: false, names: [], err: [{ n: 1 }] };
-  if (invalidLength) return { result: false, names: [], err: [{ n: 301 }] };
-  if (nameExists) return { result: false, names: [], err: [{ n: 302 }] };
-  const previousName = account.name;
-  account.name = name;
-  if (initialSetRequested) account.namePending = false;
-  persist(account);
-  refreshAllAccountClanSummaries(store);
-  saveStore(store);
-  await auditGameEvent(pgPool, {
-    playerId: account.id,
-    eventType: "player_name_change",
-    category: "profile",
-    severity: "notice",
-    description: `Ник изменён: ${previousName} → ${account.name}`,
-    oldValue: { name: previousName },
-    newValue: { name: account.name }
-  });
+  const fail = (code) => ({ result: false, names: [], err: [paidSetRequested ? code : { n: code }] });
+  if (invalidLength) return fail(301);
+  if (nameExists) return fail(302);
+  if (pgPool) {
+    const updated = await changeNamePostgres(account, name, initialSetRequested);
+    if (updated.error) return fail(updated.error);
+    Object.assign(account, updated);
+    store.accounts[String(account.id)] = account;
+    refreshAllAccountClanSummaries(store);
+  } else {
+    const current = store.accounts[String(account.id)] || account;
+    if (initialSetRequested && !current.namePending) return fail(1);
+    if (Object.values(store.accounts).some((candidate) => Number(candidate.id) !== Number(account.id) &&
+        String(candidate.name || "").trim().toLowerCase() === name.toLowerCase())) return fail(302);
+    const price = paidSetRequested && current.name !== name ? CHANGE_NAME_COST : 0;
+    if (Number(current.money) < price) return fail(101);
+    Object.assign(account, current, { name, money: Number(current.money) - price });
+    if (initialSetRequested) account.namePending = false;
+    refreshAllAccountClanSummaries(store);
+    persist(account);
+  }
   return ok({
     names: [],
     name: account.name,
     un: account.name,
+    vcur: account.money,
     info: {
       u_id: account.id,
       un: account.name,
@@ -14319,6 +14456,7 @@ async function routeAjax(url, resolvedAccount = null, requestOrigin = null) {
     if (act === "ybest") return await yesterdayBestPayload(account);
     if (act === "rat") return await ratingPayload(account, url);
     if (act === "reset") return await resetStatistic(account, url);
+    if (act === "reset_weapon") return await resetStatistic(account, url, true);
   }
 
   if (page === "clan_contracts") {

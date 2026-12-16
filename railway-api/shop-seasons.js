@@ -17,7 +17,8 @@ export function isShopSeasonEnabled(state, season) {
 }
 
 export async function setShopSeason(pool, { season, enabled, revision }, actorPlayerId, catalog) {
-  if (!Number.isInteger(season) || !catalog.some(item => item.season === season) ||
+  const section = catalog.find(item => item.season === season);
+  if (!Number.isInteger(season) || !section ||
       typeof enabled !== "boolean" || !Number.isInteger(revision)) {
     return { status: 400, error: "invalid_shop_season" };
   }
@@ -39,7 +40,7 @@ export async function setShopSeason(pool, { season, enabled, revision }, actorPl
         [state.enabledSeasons, state.revision]);
       await writeAuditEvent(db, {
         source: "website_admin", eventType: "shop_season_visibility", category: "shop",
-        description: enabled ? `На витрине открыли сезон ${season}` : `С витрины сняли сезон ${season}`,
+        description: `${enabled ? "Открыта продажа" : "Продажа закрыта"} — ${section.label ?? `Season ${season}`}`,
         oldValue: current, newValue: state, metadata: { actorPlayerId, season }
       });
     }
