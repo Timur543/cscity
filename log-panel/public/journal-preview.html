@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Журнал действий администрации · Contra City 2.0</title>
+<style>
+:root {
+  color-scheme: dark;
+  --canvas: #101113;
+  --foreground: #eeedef;
+  --muted: #b8b8bd;
+  --edge: #303135;
+  --red: #f64b50;
+  font: 13px/1.35 "Roboto", "Arial", sans-serif;
+  color: var(--foreground);
+  background: #080809;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  min-width: 0; min-height: calc(100vh - 15px); margin: 15px 0 0;
+  overflow-x: hidden; border-radius: 12px 12px 0 0;
+  background: var(--canvas);
+}
+h1, h2, p, fieldset { margin: 0; }
+button, select, input { font: inherit; }
+button[aria-disabled="true"] { cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #f98386; outline-offset: 2px; }
+.icon-library { position: absolute; width: 0; height: 0; overflow: hidden; }
+.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.topbar {
+  position: relative; display: flex; align-items: center; gap: 23px; height: 58px;
+  padding: 0 16px 0 23px; border-bottom: 1px solid #262628;
+  background: #121314;
+}
+.brand { display: flex; align-items: center; gap: 7px; flex: none; }
+.brand-mark {
+  display: block; width: 43px; aspect-ratio: 1; flex: none;
+  background: linear-gradient(126deg,#f0443c 5%,#8e1d20 53%,#3c0e11);
+  clip-path: polygon(53% 0,60% 36%,100% 36%,68% 59%,78% 92%,52% 72%,9% 100%,29% 57%,0 39%,40% 38%,54% 10%,47% 42%,14% 44%,35% 54%,24% 78%,52% 62%,69% 77%,62% 55%,80% 43%,56% 43%);
+}
+.brand strong { font: italic 900 28px/1 "Arial Narrow", "Impact", sans-serif; text-transform: uppercase; letter-spacing: -.6px; white-space: nowrap; }
+.brand em { color: #e52f36; }
+.panel-name { padding: 3px 0 3px 22px; border-left: 1px solid #36373a; color: #b9bec6; font-size: 15px; white-space: nowrap; }
+.toolbar { margin-left: auto; display: flex; align-items: center; gap: 15px; }
+.account, .notification { display: flex; align-items: center; white-space: nowrap; }
+
+
+
+.notification { position: relative; padding: 2px 22px; border-inline: 1px solid #323237; }
+.notification .icon { width: 22px; height: 22px; }
+.notification::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #ee313e; top: 2px; right: 19px; }
+.account { gap: 11px; }
+.account > .icon { width: 14px; height: 14px; }
+.account strong, .person strong { display: flex; gap: 3px; align-items: center; }
+.account small { display: block; color: var(--muted); font-size: 10px; }
+.crown { color: #ffc32e; display: inline-flex; }
+.account .crown { color: #f23e44; }
+.crown .icon { width: 13px; height: 13px; }
+.layout { display: grid; grid-template-columns: 193px minmax(0, 1fr) 282px; min-height: calc(100vh - 73px); }
+.sidebar {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between;
+  min-width: 0; padding: 12px 8px 14px 19px; border-right: 1px solid #252629;
+  background: #121315;
+}
+.sidebar nav, .sidebar-footer { position: relative; }
+.nav-item { font-weight: 700; min-height: 43px; display: flex; gap: 14px; align-items: center; padding: 0 5px 0 1px; }
+.nav-item > .icon { width: 21px; height: 21px; color: #d1d3d8; }
+.nav-item.parent { border-top: 1px solid #262729; }
+.nav-item.parent .icon:last-child { width: 14px; margin-left: auto; transform: rotate(180deg); }
+.nav-item.current, .nav-item.child { gap: 13px; padding-left: 12px; min-height: 36px; font-size: 12px; }
+.nav-item.current .icon, .nav-item.child .icon { width: 19px; height: 19px; }
+.nav-item.current { border: 1px solid #7d2b2c; border-radius: 7px; background: linear-gradient(100deg,#34191b,#641f20); }
+.nav-item.badge b { margin-left: auto; padding: 2px 7px; border-radius: 6px; background: #842125; }
+.sidebar-footer { padding-left: 2px; }
+.sidebar-footer small { display: block; color: #a6aeb8; font-size: 12px; }
+.journal { padding: 11px 13px 19px; min-width: 0; }
+.journal-head { display: flex; align-items: flex-start; gap: 12px; min-height: 55px; margin-bottom: 12px; }
+.journal-head > .icon { width: 32px; height: 32px; margin-top: 2px; }
+h1 { font-size: clamp(20px, 2.03vw, 29px); letter-spacing: -.44px; line-height: 1.2; margin: 2px 0 4px; }
+.journal-head p { color: var(--muted); }
+.control {
+  border: 1px solid #3b3c40; border-radius: 7px; background: linear-gradient(110deg,#18191b,#1b1c1e);
+  color: var(--foreground); min-height: 27px; padding: 0 10px; font-size: 12px;
+}
+button.control, .date-range { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.control .icon { width: 15px; height: 15px; }
+.export { margin: 11px 4px 0 auto; min-height: 32px; padding: 0 13px; }
+.records { display: grid; gap: 10px; }
+.tone-ban { --tone: #ff4d54; }
+.tone-mute { --tone: #ff9027; }
+.tone-warning { --tone: #ffc220; }
+.tone-kick { --tone: #dc7afa; }
+.tone-unban,.tone-unmute { --tone: #63ed53; }
+.record {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.44fr) minmax(0, 1.1fr) auto;
+  align-items: center; gap: 10px; min-height: 62px; padding: 9px 9px 9px 15px;
+  background: linear-gradient(95deg, color-mix(in srgb,var(--tone) 13%,#151416),#18181a 25%,#141416 80%);
+  border: 1px solid #202023; border-left: 5px solid var(--tone); border-radius: 9px;
+}
+.record:nth-child(-n+2) { min-height: 70px; }
+.record:nth-child(3), .record:last-child { min-height: 65px; }
+.record-type, .people, .person { display: flex; align-items: center; min-width: 0; }
+.record-type { gap: 15px; }
+.action-icon { color: var(--tone); display: inline-flex; }
+.action-icon .icon { width: 34px; height: 34px; stroke-width: 1.9; }
+.record-type h2 { font-size: 16px; margin-bottom: 5px; line-height: 1.12; }
+.record-type time { display: flex; align-items: center; gap: 7px; white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+.record-type time .icon, .record-detail .icon { width: 14px; height: 14px; color: #d7d7db; }
+.people {
+  display: grid; grid-template-columns: minmax(0,1.03fr) auto minmax(0,1fr);
+  gap: 10px; padding: 0 12px 0 15px; border-inline: 1px solid #333335;
+}
+.people > .icon { color: #c6c7cb; }
+.person { gap: 7px; }
+.person div { min-width: 0; }
+.person strong { font-size: 13px; overflow-wrap: anywhere; }
+.person small { display: block; font-size: 10px; color: #c3c3c8; white-space: nowrap; margin: 1px 0; }
+.person small:last-child { font-size: 11px; }
+.record-detail { min-width: 0; display: grid; gap: 5px; font-size: 11px; }
+.record-detail span { display: flex; align-items: flex-start; gap: 6px; }
+.record-detail b, .totals b { font-weight: normal; }
+.status {
+  min-width: 74px; padding: 4px 5px; text-align: center; border-radius: 6px;
+  border: 1px solid color-mix(in srgb,var(--tone) 45%,#281b20);
+  color: var(--tone); background: color-mix(in srgb,var(--tone) 12%,#161619); font-size: 11px; font-weight: 600;
+}
+.tone-kick .status { --tone: #b4a4c7; color: #eeedf2; }
+.journal-footer { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 28px 4px 0 8px; font-size: 12px; }
+.totals, .pages { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+.totals select { margin-left: 5px; }
+.pages { gap: 4px; }
+.pages > * { display: grid; place-items: center; min-width: 25px; height: 29px; }
+.pages .control { min-width: 29px; padding: 0; }
+.pages .previous .icon { transform: rotate(90deg); }
+.pages .next .icon { transform: rotate(-90deg); }
+.pages .active-page { min-width: 29px; border: 1px solid #9e2a29; border-radius: 6px; background: #842124; }
+.inspector { padding: 9px 11px 15px 0; min-width: 0; }
+.panel { border: 1px solid #2c2d31; background: linear-gradient(130deg,#18191b,#111214 60%); border-radius: 10px; overflow: hidden; }
+.panel h2 { display: flex; align-items: center; gap: 10px; padding: 9px 15px; background: #191a1c80; border-bottom: 1px solid #26272a; font-size: 16px; }
+.panel h2 .icon { width: 20px; height: 20px; }
+.filter-body { padding: 6px 12px 12px 16px; }
+fieldset { min-width: 0; border: 0; padding: 0; }
+legend { padding: 0; margin-bottom: 3px; color: #e6e4e8; }
+.checks { display: grid; gap: 5px; }
+.check { display: flex; align-items: center; gap: 13px; min-height: 21px; font-size: 12px; }
+.check .icon { color: var(--tone); width: 19px; height: 19px; stroke-width: 2; }
+.check input { width: 16px; height: 16px; margin: 0 2px 0 0; accent-color: #b82930; }
+.filter-fields { border-top: 1px solid #27282b; margin-top: 8px; padding-top: 5px; display: grid; gap: 5px; }
+.filter-fields label { display: grid; gap: 1px; font-size: 11px; }
+.filter-fields label:first-child { font-size: 12px; }
+.filter-fields .control { min-width: 0; width: 100%; }
+.date-range { justify-content: space-between; }
+.search { position: relative; }
+.search input { padding-right: 28px; }
+.search input::placeholder { color: #a7abb2; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search .icon { position: absolute; width: 15px; height: 15px; top: 6px; right: 8px; color: #c9cbd0; pointer-events: none; }
+.filter-actions { display: grid; gap: 6px; margin-top: 9px; }
+.filter-actions .control { min-height: 30px; }
+.apply { background: linear-gradient(105deg,#782623,#421818); border-color: #b33430; }
+.reset { background: transparent; border-color: #6d6e74; }
+
+
+
+
+
+
+@media (max-width: 1230px) {
+  .layout { grid-template-columns: 165px minmax(0, 1fr) 246px; }
+  .sidebar { padding-left: 11px; }
+  .record { gap: 8px; padding-left: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, 1fr) auto; }
+  .record-type, .people { gap: 6px; }
+  .people { padding-inline: 7px; }
+  .person { gap: 4px; }
+  .action-icon .icon { width: 28px; height: 28px; }
+}
+@media (max-width: 1050px) {
+  .layout { grid-template-columns: 152px minmax(0, 1fr); }
+  .sidebar { grid-row: 1 / 3; }
+  .inspector { grid-column: 2; padding: 0 13px 18px; }
+
+  .panel-name { display: none; }
+}
+@media (max-width: 740px) {
+  body { margin: 0; border-radius: 0; }
+  .topbar { height: auto; min-height: 56px; padding: 7px 12px; gap: 8px; }
+  .brand strong { font-size: 21px; }
+  .brand-mark { width: 30px; }
+  .toolbar { gap: 8px; }
+  .notification, .account > .icon, .account small { display: none; }
+  .account { gap: 5px; }
+  .layout { display: block; }
+  .sidebar { border-right: 0; border-bottom: 1px solid #252629; padding: 0 10px; }
+  .sidebar nav { display: flex; gap: 6px; overflow-x: auto; padding: 5px 0; }
+  .nav-item, .nav-item.child, .nav-item.current { min-height: 32px; padding: 0 8px; gap: 6px; white-space: nowrap; font-size: 11px; }
+  .nav-item > .icon { width: 15px; height: 15px; }
+  .nav-item.parent, .sidebar-footer { display: none; }
+  .journal-head { flex-wrap: wrap; gap: 8px; }
+  .journal-head > div { flex: 1; }
+  .journal-head > .icon { width: 25px; height: 25px; }
+  .export { margin: 0 0 0 33px; }
+  .record { grid-template-columns: minmax(0, 1fr) auto; gap: 9px; padding: 10px; }
+  .record-type { grid-row: 1; grid-column: 1; }
+  .status { grid-row: 1; grid-column: 2; }
+  .people { grid-row: 2; grid-column: 1 / -1; border: 0; padding: 5px 0 0; border-top: 1px solid #333335; }
+  .record-detail { grid-column: 1 / -1; padding-left: 0; }
+  .journal-footer { flex-wrap: wrap; margin: 16px 0 0; }
+}
+
+@media (min-width: 1051px) {
+  .brand { width: 233px; }
+  .brand strong { transform: scaleX(.76); transform-origin: left; }
+  .record { grid-template-columns: minmax(0,.96fr) minmax(0,1.5fr) minmax(0,1.09fr) auto; }
+  .people { gap: 7px; padding-right: 8px; }
+}
+.person { gap: 6px; }
+.person small { line-height: 1.13; }
+.person strong { line-height: 1.18; }
+.record-type h2 { margin-bottom: 5px; }
+.journal { padding-bottom: 16px; }
+@media (min-width: 1231px) {
+  .record { min-height: 61px; padding-top: 7px; padding-bottom: 7px; }
+  .record:nth-child(-n+2) { min-height: 70px; }
+  .record:nth-child(3), .record:last-child { min-height: 65px; }
+  .people { grid-template-columns: minmax(0,.92fr) auto minmax(0,1fr); padding-left: 14px; }
+  .person strong { white-space: nowrap; }
+}
+
+@media (min-width: 1231px) {
+  .record:last-child .record-detail span:last-child b { font-size: 10px; }
+}
+
+</style>
+</head>
+<body>
+<svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v11h5v-6h4v6h5V10"/></symbol><symbol id="icon-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2Zm2-6a4 4 0 0 1 4 4v2h-3M16 3a4 4 0 0 1 0 8"/><circle cx="9" cy="7" r="4"/></symbol><symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-13 5h6"/></symbol><symbol id="icon-gavel" viewBox="0 0 24 24"><path d="m14 4 6 6m-8-2 6 6M4 21l10-10M12 12l6-6M10 10l6-6M16 20h6"/></symbol><symbol id="icon-flag" viewBox="0 0 24 24"><path d="M4 22V3c5-5 10 5 16 0v11c-6 5-11-5-16 0"/></symbol><symbol id="icon-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01M11 7h6m-6 10h6"/></symbol><symbol id="icon-chart" viewBox="0 0 24 24"><path d="M3 21h19M6 18v-5m5 5V9m5 9V5m5 13V2"/></symbol><symbol id="icon-settings" viewBox="0 0 24 24"><path d="M10 3h4l1 3 2 1 3-1 2 4-2 2v2l2 2-2 4-3-1-2 1-1 2h-4l-1-2-2-1-3 1-2-4 2-2v-2l-2-2 2-4 3 1 2-1z"/><circle cx="12" cy="13" r="3"/></symbol><symbol id="icon-bell" viewBox="0 0 24 24"><path d="M10 21h4M5 17h14l-2-4V9a5 5 0 0 0-10 0v4z"/></symbol><symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol><symbol id="icon-filter" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8z"/></symbol><symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol><symbol id="icon-reset" viewBox="0 0 24 24"><path d="M20 4v5h-5M20 9a8 8 0 1 0 0 7"/></symbol><symbol id="icon-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m6 18 12-12"/></symbol><symbol id="icon-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15 9l6 6m0-6-6 6"/></symbol><symbol id="icon-warning" viewBox="0 0 24 24"><path d="M10.4 4a1.8 1.8 0 0 1 3.2 0l7.9 14a1.8 1.8 0 0 1-1.6 2.6H4.1a1.8 1.8 0 0 1-1.6-2.6zM12 9v4m0 4h.01"/></symbol><symbol id="icon-kick" viewBox="0 0 24 24"><path d="M9 3h8v9l3 4h1v5H3v-5l6-3zM3 18h18"/></symbol><symbol id="icon-unban" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 7-3m-3 11v3"/></symbol><symbol id="icon-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="icon-infinity" viewBox="0 0 24 24"><path d="M12 12c-2-3-3-5-5.5-5a5 5 0 0 0 0 10c2.5 0 3.5-2 5.5-5s3-5 5.5-5a5 5 0 0 1 0 10c-2.5 0-3.5-2-5.5-5Z"/></symbol><symbol id="icon-comment" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-5H3V6a2 2 0 0 1 2-2Z"/></symbol><symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol><symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="icon-crown" viewBox="0 0 24 24"><path d="m2 5 5 4 5-6 5 6 5-4-2 13H4z" fill="currentColor" stroke="none"/></symbol><symbol id="icon-unmute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15 9l6 6m0-6-6 6"/></symbol></svg>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span><strong>Contra City <em>2.0</em></strong></div>
+  <span class="panel-name">Панель администрации</span>
+  <div class="toolbar">
+    <span class="notification" aria-label="Новые уведомления"><svg class="icon" aria-hidden="true"><use href="#icon-bell"/></svg></span>
+    <div class="account"><div><strong><span class="crown"><svg class="icon" aria-hidden="true"><use href="#icon-crown"/></svg></span>Bogdan</strong><small>Главный администратор</small></div><svg class="icon" aria-hidden="true"><use href="#icon-chevron"/></svg></div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <nav aria-label="Разделы панели">
+      <span class="nav-item "><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg><span>Главная</span></span>
+<span class="nav-item "><svg class="icon" aria-hidden="true"><use href="#icon-users"/></svg><span>Игроки</span></span>
+<span class="nav-item parent"><svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg><span>Наказания</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"/></svg></span>
+<span class="nav-item current" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg><span>Журнал действий</span></span>
+<span class="nav-item child"><svg class="icon" aria-hidden="true"><use href="#icon-gavel"/></svg><span>Выдать наказание</span></span>
+<span class="nav-item badge"><svg class="icon" aria-hidden="true"><use href="#icon-flag"/></svg><span>Жалобы</span><b>12</b></span>
+<span class="nav-item "><svg class="icon" aria-hidden="true"><use href="#icon-server"/></svg><span>Сервер</span></span>
+<span class="nav-item "><svg class="icon" aria-hidden="true"><use href="#icon-chart"/></svg><span>Статистика</span></span>
+<span class="nav-item "><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span>Настройки</span></span>
+    </nav>
+    <div class="sidebar-footer">Contra City 2.0<small>Admin Panel v1.8</small></div>
+  </aside>
+
+  <main class="journal" aria-labelledby="journal-title">
+    <header class="journal-head">
+      <svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>
+      <div><h1 id="journal-title">Журнал действий администрации</h1><p>Хронологическая лента всех выданных и снятых наказаний.</p></div>
+      <button type="button" aria-disabled="true" class="control export"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Экспорт логов</button>
+    </header>
+    <section class="records" aria-label="Записи журнала">
+      
+      <article class="record tone-ban">
+        <div class="record-type"><span class="action-icon"><svg class="icon" aria-hidden="true"><use href="#icon-ban"/></svg></span><div><h2>Бан игрока</h2><time datetime="2026-12-10T22:41"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>10.12.2026 22:41</time></div></div>
+        <div class="people">
+          <div class="person"><div><small>Администратор</small><strong><span class="crown"><svg class="icon" aria-hidden="true"><use href="#icon-crown"/></svg></span>Bogdan</strong></div></div>
+          <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
+          <div class="person"><div><small>Игрок</small><strong>PAPASHA</strong><small>ID: 128931</small></div></div>
+        </div>
+        <div class="record-detail"><span><svg class="icon" aria-hidden="true"><use href="#icon-time"/></svg>Срок: <b>30 дней</b></span><span><svg class="icon" aria-hidden="true"><use href="#icon-comment"/></svg>Причина: <b>Читы (сторонний софт)</b></span></div>
+        <div class="status">Активен</div>
+      </article>
+      <article class="record tone-mute">
+        <div class="record-type"><span class="action-icon"><svg class="icon" aria-hidden="true"><use href="#icon-mute"/></svg></span><div><h2>Мут игрока</h2><time datetime="2026-12-10T22:18"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>10.12.2026 22:18</time></div></div>
+        <div class="people">
+          <div class="person"><div><small>Администратор</small><strong>M1nd</strong></div></div>
+          <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
+          <div class="person"><div><small>Игрок</small><strong>Kreker</strong><small>ID: 117904</small></div></div>
+        </div>
+        <div class="record-detail"><span><svg class="icon" aria-hidden="true"><use href="#icon-time"/></svg>Срок: <b>2 часа</b></span><span><svg class="icon" aria-hidden="true"><use href="#icon-comment"/></svg>Причина: <b>Оскорбления в чате</b></span></div>
+        <div class="status">Активен</div>
+      </article>
+      <article class="record tone-warning">
+        <div class="record-type"><span class="action-icon"><svg class="icon" aria-hidden="true"><use href="#icon-warning"/></svg></span><div><h2>Предупреждение</h2><time datetime="2026-12-10T21:56"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>10.12.2026 21:56</time></div></div>
+        <div class="people">
+          <div class="person"><div><small>Администратор</small><strong>M1nd</strong></div></div>
+          <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
+          <div class="person"><div><small>Игрок</small><strong>v1tamin</strong><small>ID: 129004</small></div></div>
+        </div>
+        <div class="record-detail"><span><svg class="icon" aria-hidden="true"><use href="#icon-comment"/></svg>Причина: <b>Флуд</b></span></div>
+        <div class="status">Выдано</div>
+      </article>
+      <article class="record tone-kick">
+        <div class="record-type"><span class="action-icon"><svg class="icon" aria-hidden="true"><use href="#icon-kick"/></svg></span><div><h2>Кик игрока</h2><time datetime="2026-12-10T21:34"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>10.12.2026 21:34</time></div></div>
+        <div class="people">
+          <div class="person"><div><small>Администратор</small><strong>Sektor</strong></div></div>
+          <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
+          <div class="person"><div><small>Игрок</small><strong>ZLOY</strong><small>ID: 118332</small></div></div>
+        </div>
+        <div class="record-detail"><span><svg class="icon" aria-hidden="true"><use href="#icon-comment"/></svg>Причина: <b>Багоюз (выход за карту)</b></span></div>
+        <div class="status">Выполнен</div>
+      </article>
+      <article class="record tone-unban">
+        <div class="record-type"><span class="action-icon"><svg class="icon" aria-hidden="true"><use href="#icon-unban"/></svg></span><div><h2>Разбан игрока</h2><time datetime="2026-12-10T21:21"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>10.12.2026 21:21</time></div></div>
+        <div class="people">
+          <div class="person"><div><small>Администратор</small><strong>Sektor</strong></div></div>
+          <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
+          <div class="person"><div><small>Игрок</small><strong>NEON</strong><small>ID: 125667</small></div></div>
+        </div>
+        <div class="record-detail"><span><svg class="icon" aria-hidden="true"><use href="#icon-comment"/></svg>Причина: <b>По истечению срока</b></span></div>
+        <div class="status">Снято</div>
+      </article>
+      <article class="record tone-unmute">
+        <div class="record-type"><span class="action-icon"><svg class="icon" aria-hidden="true"><use href="#icon-unmute"/></svg></span><div><h2>Размут игрока</h2><time datetime="2026-12-10T20:47"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>10.12.2026 20:47</time></div></div>
+        <div class="people">
+          <div class="person"><div><small>Администратор</small><strong><span class="crown"><svg class="icon" aria-hidden="true"><use href="#icon-crown"/></svg></span>Bogdan</strong></div></div>
+          <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
+          <div class="person"><div><small>Игрок</small><strong>МОЛОТОК</strong><small>ID: 119883</small></div></div>
+        </div>
+        <div class="record-detail"><span><svg class="icon" aria-hidden="true"><use href="#icon-comment"/></svg>Причина: <b>По истечению срока</b></span></div>
+        <div class="status">Снято</div>
+      </article>
+      <article class="record tone-ban">
+        <div class="record-type"><span class="action-icon"><svg class="icon" aria-hidden="true"><use href="#icon-ban"/></svg></span><div><h2>Бан игрока</h2><time datetime="2026-12-10T20:11"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>10.12.2026 20:11</time></div></div>
+        <div class="people">
+          <div class="person"><div><small>Администратор</small><strong><span class="crown"><svg class="icon" aria-hidden="true"><use href="#icon-crown"/></svg></span>Bogdan</strong></div></div>
+          <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg>
+          <div class="person"><div><small>Игрок</small><strong>xNEKIT</strong><small>ID: 130441</small></div></div>
+        </div>
+        <div class="record-detail"><span><svg class="icon" aria-hidden="true"><use href="#icon-infinity"/></svg>Срок: <b>Навсегда</b></span><span><svg class="icon" aria-hidden="true"><use href="#icon-comment"/></svg>Причина: <b>Реклама сторонних проектов</b></span></div>
+        <div class="status">Активен</div>
+      </article>
+    </section>
+    <footer class="journal-footer">
+      <div class="totals"><label>Показано: <select class="control" aria-label="Записей на странице"><option>20</option><option>50</option><option>100</option></select></label><span>Всего записей: <b>8 427</b></span></div>
+      <nav class="pages" aria-label="Страницы журнала">
+        <button type="button" class="control previous" aria-disabled="true" aria-label="Предыдущая страница"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
+        <span class="active-page" aria-current="page">1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>…</span><span>422</span>
+        <button type="button" class="control next" aria-disabled="true" aria-label="Следующая страница"><svg class="icon" aria-hidden="true"><use href="#icon-chevron"/></svg></button>
+      </nav>
+    </footer>
+  </main>
+
+  <aside class="inspector" aria-label="Фильтры журнала">
+    <section class="panel" aria-labelledby="filters-title">
+      <h2 id="filters-title"><svg class="icon" aria-hidden="true"><use href="#icon-filter"/></svg>Фильтры</h2>
+      <div class="filter-body">
+        <fieldset><legend>Тип действия</legend><div class="checks"><label class="check tone-ban"><input type="checkbox" checked><svg class="icon" aria-hidden="true"><use href="#icon-ban"/></svg>Баны</label>
+<label class="check tone-mute"><input type="checkbox" checked><svg class="icon" aria-hidden="true"><use href="#icon-mute"/></svg>Муты</label>
+<label class="check tone-kick"><input type="checkbox" checked><svg class="icon" aria-hidden="true"><use href="#icon-kick"/></svg>Кики</label>
+<label class="check tone-warning"><input type="checkbox" checked><svg class="icon" aria-hidden="true"><use href="#icon-warning"/></svg>Предупреждения</label>
+<label class="check tone-unban"><input type="checkbox" checked><svg class="icon" aria-hidden="true"><use href="#icon-unban"/></svg>Разбаны</label>
+<label class="check tone-unmute"><input type="checkbox" checked><svg class="icon" aria-hidden="true"><use href="#icon-unmute"/></svg>Размуты</label></div></fieldset>
+        <div class="filter-fields">
+          <label>Период <span class="control date-range"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg><span>10.12.2026</span><span>—</span><span>10.12.2026</span><svg class="icon" aria-hidden="true"><use href="#icon-chevron"/></svg></span></label>
+          <label>Администратор <select class="control"><option>Все администраторы</option><option>Bogdan</option><option>M1nd</option><option>Sektor</option></select></label>
+          <label>Игрок <span class="search"><input class="control" type="search" placeholder="Ник или ID"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg></span></label>
+          <label>Причина <select class="control"><option>Все причины</option></select></label>
+        </div>
+        <div class="filter-actions">
+          <button type="button" aria-disabled="true" class="control apply"><svg class="icon" aria-hidden="true"><use href="#icon-filter"/></svg>Применить</button>
+          <button type="button" aria-disabled="true" class="control reset"><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg>Сбросить</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+</div>
+</body>
+</html>
