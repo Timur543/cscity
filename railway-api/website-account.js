@@ -100,7 +100,7 @@ export function createWebsiteAccount(pool, { loginLink, activePlayerBan, launche
     }
 
     const result = await pool.query(
-      `SELECT p.id, p.name, p.name_pending, p.level, p.money, r.password_hash, r.email
+      `SELECT p.id, p.name, p.name_pending, p.level, p.money, p.cckey, r.password_hash, r.email
        FROM website_registrations r JOIN players p ON p.id = r.player_id
        WHERE r.email = $1 AND r.verified_at IS NOT NULL`,
       [email]
@@ -110,6 +110,7 @@ export function createWebsiteAccount(pool, { loginLink, activePlayerBan, launche
     const actual = await deriveKey(password, stored?.[1] ?? '0'.repeat(32), 64);
     const expected = stored ? Buffer.from(stored[2], 'hex') : Buffer.alloc(64);
     if (!timingSafeEqual(actual, expected) || !stored) return [401, { error: 'invalid_credentials' }];
+    if (body.browserSession !== true && isRevokedGameKey(player.cckey)) return [403, { error: 'game_access_denied' }];
 
     const adminAllowed = body.browserSession === true && player.email === launcherAdminEmail;
     await pool.query('DELETE FROM website_account_sessions WHERE expires_at <= now()');
@@ -120,7 +121,7 @@ export function createWebsiteAccount(pool, { loginLink, activePlayerBan, launche
   async function session(body) {
     if (typeof body?.token !== 'string' || !tokenPattern.test(body.token)) return [401, { error: 'login_required' }];
     const result = await pool.query(
-      `SELECT p.name, p.name_pending, p.level, p.money, s.admin_allowed, r.email
+      `SELECT p.name, p.name_pending, p.level, p.money, p.cckey, s.admin_allowed, r.email
        FROM website_account_sessions s JOIN players p ON p.id = s.player_id
        LEFT JOIN website_registrations r ON r.player_id = p.id AND r.verified_at IS NOT NULL
        WHERE s.token_hash = $1 AND s.expires_at > now()`,
@@ -128,6 +129,7 @@ export function createWebsiteAccount(pool, { loginLink, activePlayerBan, launche
     );
     const player = result.rows[0];
     if (!player) return [401, { error: 'login_required' }];
+    if (body.launcherSession === true && isRevokedGameKey(player.cckey)) return [403, { error: 'game_access_denied' }];
     const launcherAdmin = player.admin_allowed === true && player.email === launcherAdminEmail;
     return [200, { profile: { ...playerProfile(player), launcherAdmin } }];
   }
@@ -233,6 +235,7 @@ export function createWebsiteAccount(pool, { loginLink, activePlayerBan, launche
   async function prepareLauncherGame(body, req) {
     const actor = await launcherActor(body);
     if (!actor) return [401, { error: 'login_required' }];
+    if (isRevokedGameKey(actor.cckey)) return [403, { error: 'game_access_denied' }];
     return launcherGame(actor.id, body, req, await devicePolicy());
   }
 

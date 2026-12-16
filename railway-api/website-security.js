@@ -13,6 +13,7 @@ const policyFields = {
 const policyErrors = new Set(['account_creation_locked', 'game_key_issuance_disabled', 'device_changes_disabled']);
 
 export const revokedGameKeyPrefix = '!revoked:';
+export const siteOnlyRegistrationMode = 'site_only';
 export const isRevokedGameKey = key => typeof key === 'string' && key.startsWith(revokedGameKeyPrefix);
 export const inviteCodeHash = code => createHash('sha256').update(code).digest('hex');
 export const validInviteCode = code => typeof code === 'string' && /^[\w-]{32}$/.test(code);
@@ -33,9 +34,9 @@ function policyDto(row) {
   return Object.fromEntries(Object.entries(policyFields).map(([key, column]) => [key, row[column]]));
 }
 
-export function registrationError(policy) {
+export function registrationError(policy, siteOnly = policy.mode === siteOnlyRegistrationMode) {
   if (policy.accountCreationLocked) return 'account_creation_locked';
-  if (!policy.gameKeyIssuanceEnabled) return 'game_key_issuance_disabled';
+  if (!siteOnly && !policy.gameKeyIssuanceEnabled) return 'game_key_issuance_disabled';
   return null;
 }
 
@@ -56,7 +57,7 @@ export async function websiteSecurityAdmin(pool, body, actor, keyActions) {
     const field = body.field;
     const column = typeof field === 'string' && Object.hasOwn(policyFields, field) ? policyFields[field] : null;
     const value = body.value;
-    if (!column || (field === 'mode' ? !['invite', 'open'].includes(value) : typeof value !== 'boolean')) {
+    if (!column || (field === 'mode' ? !['invite', 'open', siteOnlyRegistrationMode].includes(value) : typeof value !== 'boolean')) {
       return [400, { error: 'invalid_policy' }];
     }
     const client = await pool.connect();
@@ -89,7 +90,7 @@ export async function websiteSecurityAdmin(pool, body, actor, keyActions) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const blocked = registrationError(await readWebsiteSecurityPolicy(client, true));
+      const blocked = registrationError(await readWebsiteSecurityPolicy(client, true), false);
       if (blocked) {
         await client.query('ROLLBACK');
         return [403, { error: blocked }];

@@ -4,7 +4,7 @@ import { sendRegistrationEmail } from './registration-email.js';
 import { writeAuditEvent } from './admin-logs/audit-store.js';
 import {
   findRegistrationInvite, inviteCodeHash, normalizedEmail, readWebsiteSecurityPolicy,
-  registrationError, securityPolicyError, validEmail, validInviteCode
+  registrationError, securityPolicyError, siteOnlyRegistrationMode, validEmail, validInviteCode
 } from './website-security.js';
 
 const deriveKey = promisify(scrypt);
@@ -34,16 +34,17 @@ export function createWebsiteRegistration({ pool, secret, reserveAccount, sendCo
     const code = String(randomInt(1000000)).padStart(6, '0');
 
     const pending = await pool.query(
-      `INSERT INTO website_registrations (email, challenge_id, password_hash, code_hash, expires_at, invite_hash)
-       VALUES ($1, $2, $3, $4, now() + interval '10 minutes', $5)
+      `INSERT INTO website_registrations (email, challenge_id, password_hash, code_hash, expires_at, invite_hash, site_only)
+       VALUES ($1, $2, $3, $4, now() + interval '10 minutes', $5, $6)
        ON CONFLICT (email) DO UPDATE SET
          challenge_id = EXCLUDED.challenge_id, password_hash = EXCLUDED.password_hash,
          code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, invite_hash = EXCLUDED.invite_hash,
-         requested_at = now(), failures = 0
+         site_only = EXCLUDED.site_only, requested_at = now(), failures = 0
        WHERE website_registrations.player_id IS NULL
        AND website_registrations.requested_at <= now() - interval '60 seconds'
        RETURNING challenge_id`,
-      [email, challenge, salt + ':' + hash.toString('hex'), codeHash(challenge, code), policy.mode === 'invite' ? inviteHash : null]
+      [email, challenge, salt + ':' + hash.toString('hex'), codeHash(challenge, code),
+        policy.mode === 'invite' ? inviteHash : null, policy.mode === siteOnlyRegistrationMode]
     );
     if (!pending.rowCount) return [409, { error: 'email_unavailable' }];
     try {
@@ -66,16 +67,18 @@ export function createWebsiteRegistration({ pool, secret, reserveAccount, sendCo
     try {
       await client.query('BEGIN');
       const policy = await readWebsiteSecurityPolicy(client, true);
-      const blocked = registrationError(policy);
+      const result = await client.query(
+        `SELECT player_id, email, invite_hash, code_hash, failures, site_only, expires_at > clock_timestamp() AS valid
+         FROM website_registrations WHERE challenge_id = $1 FOR UPDATE`,
+        [challenge]
+      );
+      const pending = result.rows[0];
+      const siteOnly = policy.mode === siteOnlyRegistrationMode || pending?.site_only === true;
+      const blocked = registrationError(policy, siteOnly);
       if (blocked) {
         await client.query('ROLLBACK');
         return [403, { error: blocked }];
       }
-      const result = await client.query(
-        'SELECT player_id, email, invite_hash, code_hash, failures, expires_at > clock_timestamp() AS valid FROM website_registrations WHERE challenge_id = $1 FOR UPDATE',
-        [challenge]
-      );
-      const pending = result.rows[0];
       if (!pending || !pending.valid || pending.player_id || pending.failures >= 5) {
         await client.query('ROLLBACK');
         return [410, { error: 'challenge_expired' }];
@@ -91,7 +94,7 @@ export function createWebsiteRegistration({ pool, secret, reserveAccount, sendCo
         await client.query('ROLLBACK');
         return [403, { error: 'invite_required' }];
       }
-      reserved = reserveAccount();
+      reserved = reserveAccount(siteOnly);
       const account = reserved.account;
       await client.query(
         `INSERT INTO players (id, cckey, name, full_name, level, exp, exp_min, exp_max, money, view, weap, taun, stats, name_pending)
@@ -113,12 +116,12 @@ export function createWebsiteRegistration({ pool, secret, reserveAccount, sendCo
         playerId: account.id,
         eventType: 'game_account_created',
         category: 'account',
-        description: 'Создан игровой аккаунт после подтверждения почты',
+        description: siteOnly ? 'Создан аккаунт сайта без доступа к игре' : 'Создан игровой аккаунт после подтверждения почты',
         source: 'website_registration'
       });
       await client.query('COMMIT');
       reserved.publish();
-      return [201, { nickname: 'None' }];
+      return [201, { nickname: 'None', gameAccess: !siteOnly }];
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
       const reason = securityPolicyError(error);

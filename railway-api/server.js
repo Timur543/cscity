@@ -39,7 +39,7 @@ import {
 } from "./case-loot.js";
 
 const PORT = Number(process.env.PORT || 3000);
-const API_BUILD_ID = "railway-api-2026-12-16-training-prices";
+const API_BUILD_ID = "railway-api-2026-12-16-site-only-registration";
 const DAILY_LOGIN_REWARDS = Object.freeze([10, 15, 25, 35, 50]);
 const WORKSHOP_ENABLED = false;
 const ENHANCERS_ENABLED = false;
@@ -3627,9 +3627,10 @@ const websiteRegistration = pgPool && websiteRegistrationToken && process.env.BR
   ? createWebsiteRegistration({
       pool: pgPool,
       secret: websiteRegistrationToken,
-      reserveAccount() {
+      reserveAccount(siteOnly) {
         const id = nextAccountId();
-        const account = starterAccount('Pending ' + id, id, newAccountKey(id));
+        const key = siteOnly ? revokedGameKeyPrefix + crypto.randomUUID() : newAccountKey(id);
+        const account = starterAccount('Pending ' + id, id, key);
         account.namePending = true;
         reservedWebsiteAccountIds.add(id);
         return {
